@@ -1,0 +1,7 @@
+.DS_Store
+*.pdf
+*.xlsx
+*.xls
+*.csv
+*.json
+_privado/

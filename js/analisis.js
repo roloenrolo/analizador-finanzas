@@ -1,0 +1,242 @@
+import { CATEGORIAS, GRUPOS_SUSCRIPCION, COMPRAS_EN_APPS, nombreServicio, destinatario, sinTildes } from './categorias.js';
+
+const esGasto = (t) => t.signo < 0 && !CATEGORIAS[t.cat]?.neutro && !CATEGORIAS[t.cat]?.ingreso;
+const esIngreso = (t) => t.signo > 0 && CATEGORIAS[t.cat]?.ingreso;
+const fuenteDe = (t) => `${t.fuente}:${t.cuenta || ''}`;
+
+export const mesesUntil = (iso, hoy = new Date()) => {
+  const d = new Date(iso + 'T12:00:00');
+  return Math.max(1, (d.getFullYear() - hoy.getFullYear()) * 12 + (d.getMonth() - hoy.getMonth()));
+};
+
+/**
+ * Promedia por fuente: una cartola de tarjeta de 1 mes y 11 cartolas de cuenta
+ * se promedian cada una por sus propios meses, para no diluir ni duplicar.
+ */
+export function analizar(state, periodo = null) {
+  const tx = state.tx.filter((t) => !t.excluido && (!periodo || t.periodo === periodo));
+  const mesesPorFuente = {};
+  for (const t of tx) (mesesPorFuente[fuenteDe(t)] ||= new Set()).add(t.periodo);
+  const nMeses = (t) => mesesPorFuente[fuenteDe(t)]?.size || 1;
+  const pm = (t) => t.monto / nMeses(t); // aporte mensual promedio
+
+  const porCat = {};
+  let gasto = 0, ingreso = 0, devol = 0;
+  for (const t of tx) {
+    if (esGasto(t)) { porCat[t.cat] = (porCat[t.cat] || 0) + pm(t); gasto += pm(t); }
+    else if (esIngreso(t)) ingreso += pm(t);
+    else if (t.cat === 'devolucion') devol += pm(t);
+  }
+  // gastos fuera de cartola (TAG, efectivo, etc.): ya son mensuales
+  for (const g of state.manual || []) {
+    if (!g.monto) continue;
+    porCat[g.cat] = (porCat[g.cat] || 0) + g.monto;
+    gasto += g.monto;
+  }
+  gasto -= devol;
+  if (state.settings?.sueldoManual) ingreso = +state.settings.sueldoManual;
+
+  const categorias = Object.entries(porCat)
+    .map(([cat, monto]) => ({ cat, monto, ...CATEGORIAS[cat] }))
+    .sort((a, b) => b.monto - a.monto);
+  const fijo = categorias.filter((c) => c.fijo).reduce((a, c) => a + c.monto, 0);
+
+  const eventos = (state.eventos || []).filter((e) => e.fecha >= new Date().toISOString().slice(0, 7));
+  const provision = eventos.reduce((a, e) => a + (+e.monto || 0) / mesesUntil(e.fecha + '-01'), 0);
+
+  const fugas = detectarFugas(tx, nMeses, state);
+  const recuperable = fugas.reduce((a, f) => a + (f.recuperable || 0), 0);
+
+  // serie mensual (todas las fuentes, sin promediar)
+  const serie = {};
+  for (const t of state.tx.filter((x) => !x.excluido)) {
+    const s = (serie[t.periodo] ||= { periodo: t.periodo, ingreso: 0, gasto: 0, fuentes: new Set() });
+    s.fuentes.add(t.fuente);
+    if (esGasto(t)) s.gasto += t.monto;
+    else if (esIngreso(t)) s.ingreso += t.monto;
+    else if (t.cat === 'devolucion') s.gasto -= t.monto;
+  }
+
+  return {
+    periodo, ingreso, gasto, ahorro: ingreso - gasto, fijo, variable: gasto - fijo,
+    categorias, fugas, recuperable, provision, eventos,
+    serie: Object.values(serie).sort((a, b) => a.periodo.localeCompare(b.periodo)),
+    mesesPorFuente: Object.fromEntries(Object.entries(mesesPorFuente).map(([k, v]) => [k, [...v].sort()])),
+    nTx: tx.length,
+  };
+}
+
+function detectarFugas(tx, nMeses, state) {
+  const s = state.settings || {};
+  const fugas = [];
+  const gastos = tx.filter(esGasto);
+  const sumPM = (arr) => arr.reduce((a, t) => a + t.monto / nMeses(t), 0);
+
+  // 1. Suscripciones que se pisan + compras dentro de apps
+  const subs = gastos.filter((t) => t.cat === 'suscripciones');
+  if (subs.length) {
+    const servicios = {};
+    for (const t of subs) {
+      const n = nombreServicio(t.desc);
+      const sv = (servicios[n] ||= { nombre: n, mes: 0, cobros: 0, enApps: COMPRAS_EN_APPS.test(sinTildes(t.desc)), grupo: null });
+      sv.mes += t.monto / nMeses(t);
+      sv.cobros += 1 / nMeses(t);
+    }
+    const lista = Object.values(servicios);
+    for (const sv of lista) for (const [g, re] of Object.entries(GRUPOS_SUSCRIPCION)) if (re.test(sinTildes(sv.nombre))) sv.grupo = g;
+    // sugerencia por defecto: en cada grupo se queda el más caro; compras en apps se cortan
+    const sugeridas = new Set();
+    for (const g of Object.keys(GRUPOS_SUSCRIPCION)) {
+      const delGrupo = lista.filter((x) => x.grupo === g).sort((a, b) => b.mes - a.mes);
+      delGrupo.slice(1).forEach((x) => sugeridas.add(x.nombre));
+    }
+    lista.filter((x) => x.enApps && x.cobros >= 2).forEach((x) => sugeridas.add(x.nombre));
+    const elegidas = s.cancelar || {};
+    for (const sv of lista) sv.cancelar = sv.nombre in elegidas ? elegidas[sv.nombre] : sugeridas.has(sv.nombre);
+    const total = lista.reduce((a, x) => a + x.mes, 0);
+    const rec = lista.filter((x) => x.cancelar).reduce((a, x) => a + x.mes, 0);
+    const pisadas = Object.keys(GRUPOS_SUSCRIPCION).filter((g) => lista.filter((x) => x.grupo === g).length > 1);
+    fugas.push({
+      id: 'suscripciones', icono: '📺', nivel: rec > 15000 ? 'alto' : 'medio',
+      titulo: `${lista.length} suscripciones y apps`,
+      mes: total, recuperable: rec,
+      detalle: (pisadas.length ? `Pagas más de un servicio de ${pisadas.join(' y de ').toLowerCase()}. ` : '') +
+        (lista.some((x) => x.enApps && x.cobros >= 2) ? 'Hay compras repetidas dentro de apps (Google Play / Apple) que no son una suscripción fija. ' : '') +
+        'Marca las que cancelarías y el ahorro se recalcula.',
+      servicios: lista.sort((a, b) => b.mes - a.mes),
+    });
+  }
+
+  // 2. Delivery
+  const deli = gastos.filter((t) => t.cat === 'delivery');
+  if (deli.length) {
+    const mes = sumPM(deli), pedidos = Math.max(1, deli.filter((t) => t.monto >= 2000).reduce((a, t) => a + 1 / nMeses(t), 0));
+    const red = s.reduccionDelivery ?? 50;
+    fugas.push({
+      id: 'delivery', icono: '🛵', nivel: mes > 100000 ? 'alto' : 'medio',
+      titulo: `Delivery: ${Math.round(pedidos)} pedidos al mes`,
+      mes, recuperable: mes * red / 100, reduccion: red,
+      detalle: `Ticket promedio ${fmt(mes / pedidos)}. Bajar los pedidos un ${red}% (por ejemplo, solo fines de semana) libera esta plata.`,
+    });
+  }
+
+  // 3. Intereses y comisiones
+  const com = gastos.filter((t) => t.cat === 'comisiones');
+  if (com.length) {
+    const mes = sumPM(com);
+    const interes = sumPM(com.filter((t) => /INTERES/i.test(t.desc)));
+    fugas.push({
+      id: 'comisiones', icono: '🏦', nivel: 'alto',
+      titulo: 'Intereses y comisiones del banco', mes, recuperable: mes,
+      detalle: (interes ? `${fmt(interes)} son intereses: aparecen cuando no se paga el total facturado. Activa el pago automático (PAT) por el monto total. ` : '') +
+        'Las comisiones de mantención se pueden negociar o eliminar cambiando de plan. Es plata que no compra nada.',
+    });
+  }
+
+  // 4. Gasto hormiga
+  const hormiga = gastos.filter((t) => t.monto <= 5000 && !['suscripciones', 'comisiones', 'vivienda', 'seguros', 'servicios'].includes(t.cat));
+  if (hormiga.length >= 5) {
+    const mes = sumPM(hormiga), n = hormiga.reduce((a, t) => a + 1 / nMeses(t), 0);
+    fugas.push({
+      id: 'hormiga', icono: '🐜', nivel: 'medio',
+      titulo: `Gasto hormiga: ${Math.round(n)} compras chicas al mes`, mes, recuperable: mes * 0.5,
+      detalle: 'Compras de menos de $5.000 (snacks, estacionamientos, cafés). Ninguna duele por separado; juntas sí.',
+    });
+  }
+
+  // 5. Uber / taxis teniendo auto
+  const uber = gastos.filter((t) => t.cat === 'transporte');
+  if (uber.length >= 3) {
+    const mes = sumPM(uber), n = uber.reduce((a, t) => a + 1 / nMeses(t), 0);
+    const tieneAuto = gastos.some((t) => t.cat === 'auto') || (state.manual || []).some((g) => g.cat === 'auto');
+    fugas.push({
+      id: 'transporte', icono: '🚕', nivel: 'medio',
+      titulo: `Uber y taxis: ${Math.round(n)} viajes al mes`, mes, recuperable: mes * 0.3,
+      detalle: tieneAuto ? 'Además pagas bencina y autopistas: estás pagando dos formas de moverte.' : 'Revisa qué viajes podrías planificar o agrupar.',
+    });
+  }
+
+  // 6. Plata quieta en la cuenta corriente (costo de oportunidad)
+  const saldos = tx.filter((t) => t.fuente === 'cc' && Number.isFinite(t.saldo)).map((t) => t.saldo);
+  if (saldos.length > 5) {
+    const prom = saldos.reduce((a, b) => a + b, 0) / saldos.length;
+    const gastoMes = sumPM(gastos);
+    const colchon = gastoMes * (s.mesesColchon ?? 1.5);
+    const tasa = s.tasaInversion ?? 4.5;
+    const excedente = Math.max(0, prom - colchon);
+    if (excedente > 500000) {
+      fugas.push({
+        id: 'saldo', icono: '💤', nivel: excedente > 3000000 ? 'alto' : 'medio',
+        titulo: 'Plata quieta en la cuenta corriente', mes: 0, recuperable: excedente * tasa / 100 / 12,
+        detalle: `Saldo promedio ${fmt(prom)}. Dejando ${s.mesesColchon ?? 1.5} meses de gasto como colchón (${fmt(colchon)}), quedan ${fmt(excedente)} sin rentar nada. A un ${String(tasa).replace('.', ',')}% anual (supuesto editable: depósito a plazo o fondo money market) eso rinde lo indicado cada mes.`,
+      });
+    }
+  }
+
+  // 7. Desorden: plata que sale sin saber a qué
+  const personas = gastos.filter((t) => t.cat === 'personas');
+  if (personas.length) {
+    const quien = {};
+    for (const t of personas) {
+      const n = destinatario(t.desc) || t.desc;
+      const q = (quien[n] ||= { nombre: n, mes: 0, veces: 0, desc: t.desc });
+      q.mes += t.monto / nMeses(t);
+      q.veces += 1;
+    }
+    const lista = Object.values(quien).sort((a, b) => b.mes - a.mes);
+    fugas.push({
+      id: 'personas', icono: '👤', nivel: 'info', desorden: true,
+      titulo: `Transferencias a ${lista.length} personas sin etiquetar`, mes: sumPM(personas), recuperable: 0,
+      detalle: 'No es necesariamente plata perdida, pero sin nombre no se puede controlar. Etiqueta las recurrentes (nana, arriendo, familia, profesor) para que entren a su categoría.',
+      personas: lista.slice(0, 12),
+    });
+  }
+  const mp = gastos.filter((t) => t.cat === 'mercadopago' || t.cat === 'otros');
+  if (mp.length) {
+    fugas.push({
+      id: 'sindetalle', icono: '❓', nivel: 'info', desorden: true,
+      titulo: 'Pagos sin detalle (Mercado Pago y otros)', mes: sumPM(mp), recuperable: 0,
+      detalle: 'Pagos con QR o a comercios que la cartola no identifica. Revísalos en Movimientos y asígnales categoría: la app recuerda la regla para los próximos meses.',
+    });
+  }
+  const intl = gastos.filter((t) => t.cat === 'internacional');
+  if (intl.length) {
+    fugas.push({
+      id: 'internacional', icono: '🌎', nivel: 'info', desorden: true,
+      titulo: 'Compras internacionales sin detalle', mes: sumPM(intl), recuperable: 0,
+      detalle: 'La cartola nacional solo muestra el traspaso de la deuda en dólares. Carga el estado de cuenta internacional de la tarjeta para ver en qué se fue.',
+    });
+  }
+
+  // 8. Cobros duplicados (mismo día, mismo comercio, mismo monto)
+  const vistos = {};
+  const dup = [];
+  for (const t of gastos) {
+    const k = `${t.fuente}|${t.fecha}|${t.desc}|${t.monto}`;
+    if (vistos[k]) dup.push(t); else vistos[k] = true;
+  }
+  if (dup.length) {
+    fugas.push({
+      id: 'duplicados', icono: '⚠️', nivel: 'medio',
+      titulo: `${dup.length} posibles cobros duplicados`, mes: sumPM(dup), recuperable: 0,
+      detalle: 'Mismo comercio, mismo monto y mismo día. Si alguno no lo reconoces, recláma al banco.',
+      items: dup.slice(0, 8),
+    });
+  }
+
+  // 9. Cuotas que siguen corriendo
+  const cuotas = tx.filter((t) => t.cuota && t.cuotasRestantes > 0);
+  if (cuotas.length) {
+    const comprometido = cuotas.reduce((a, t) => a + t.monto * t.cuotasRestantes, 0);
+    fugas.push({
+      id: 'cuotas', icono: '📆', nivel: 'info',
+      titulo: `${cuotas.length} compras en cuotas vivas`, mes: cuotas.reduce((a, t) => a + t.monto, 0), recuperable: 0,
+      detalle: `Quedan ${fmt(comprometido)} comprometidos en cuotas futuras. Antes de comprar en cuotas otra vez, mira cuánto del sueldo ya está tomado.`,
+    });
+  }
+
+  const orden = { alto: 0, medio: 1, info: 2 };
+  return fugas.sort((a, b) => orden[a.nivel] - orden[b.nivel] || b.recuperable - a.recuperable);
+}
+
+export const fmt = (n) => (n < 0 ? '-' : '') + '$' + Math.round(Math.abs(n)).toLocaleString('es-CL');

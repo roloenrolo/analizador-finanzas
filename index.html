@@ -1,0 +1,38 @@
+<!DOCTYPE html>
+<html lang="es-CL">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Mis finanzas en orden</title>
+  <meta name="description" content="Analizador de finanzas personales: carga tus cartolas, descubre dónde se escapa la plata y provisiona tus eventos futuros. Todo se procesa en tu navegador.">
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>💰</text></svg>">
+  <link rel="stylesheet" href="css/app.css">
+</head>
+<body>
+  <header class="top">
+    <div class="marca">
+      <h1>Mis finanzas en orden</h1>
+      <span class="candado" title="Tus cartolas se leen en este navegador y no se suben a ningún servidor">🔒 Tus datos no salen de este navegador</span>
+    </div>
+    <nav>
+      <button data-vista="resumen">Resumen</button>
+      <button data-vista="fugas">Dónde se escapa</button>
+      <button data-vista="movimientos">Movimientos</button>
+      <button data-vista="eventos">Eventos futuros</button>
+      <button data-vista="manual">Fuera de cartola</button>
+      <button data-vista="cargar">Cargar y ajustes</button>
+    </nav>
+  </header>
+
+  <main id="main"></main>
+
+  <dialog id="dlg-eventos">
+    <h2 id="dlg-eventos-titulo"></h2>
+    <div id="dlg-eventos-cuerpo"></div>
+    <div class="dlg-pie"><button id="dlg-cerrar" class="btn-pri">Listo, ver mis números</button></div>
+  </dialog>
+
+  <div id="tooltip" role="tooltip" hidden></div>
+  <script type="module" src="js/app.js"></script>
+</body>
+</html>
