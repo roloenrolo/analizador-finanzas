@@ -158,21 +158,21 @@ function graficoMeses(a) {
   const W = 720, H = 240, pl = 8, pr = 8, pt = 22, pb = 28;
   const max = Math.max(...serie.flatMap((s) => [s.ingreso, s.gasto]), 1);
   const gw = (W - pl - pr) / serie.length;
-  const bw = Math.min(26, (gw - 10) / 2);
+  const bw = Math.min(24, (gw - 16) / 2);
   const y = (v) => pt + (H - pt - pb) * (1 - Math.max(0, v) / max);
   const k = (v) => (v >= 1e6 ? (v / 1e6).toFixed(1).replace('.', ',') + 'M' : Math.round(v / 1e3) + 'k');
   const tc = new Set(S.docs.filter((d) => d.tipo === 'tc').map((d) => d.periodo));
   const hayTc = tc.size > 0;
   let g = '';
   serie.forEach((s, i) => {
-    const x0 = pl + i * gw + (gw - 2 * bw - 2) / 2;
+    const x0 = pl + i * gw + (gw - 2 * bw - 6) / 2;
     const sinTc = hayTc && !tc.has(s.periodo);
     g += `<g class="mes" data-tip="<b>${nomMes(s.periodo, true)}</b><br>Entró ${fmt(s.ingreso)}<br>Salió ${fmt(s.gasto)}<br>${s.ingreso - s.gasto >= 0 ? 'Quedó' : 'Faltó'} ${fmt(Math.abs(s.ingreso - s.gasto))}${sinTc ? '<br><i>Sin cartola de tarjeta este mes</i>' : ''}">
       <rect x="${pl + i * gw}" y="0" width="${gw}" height="${H}" fill="transparent"/>
       <path d="${barPath(x0, y(s.ingreso), bw, H - pb)}" fill="var(--s1)"/>
-      <path d="${barPath(x0 + bw + 2, y(s.gasto), bw, H - pb)}" fill="var(--s2)"/>
+      <path d="${barPath(x0 + bw + 6, y(s.gasto), bw, H - pb)}" fill="var(--s2)"/>
       <text x="${x0 + bw / 2}" y="${y(s.ingreso) - 5}" class="v">${k(s.ingreso)}</text>
-      <text x="${x0 + bw * 1.5 + 2}" y="${y(s.gasto) - 5}" class="v">${k(s.gasto)}</text>
+      <text x="${x0 + bw * 1.5 + 6}" y="${y(s.gasto) - 5}" class="v">${k(s.gasto)}</text>
       <text x="${pl + i * gw + gw / 2}" y="${H - 8}" class="eje">${MESES[+s.periodo.slice(5) - 1]}${sinTc ? '*' : ''}</text>
     </g>`;
   });
@@ -278,6 +278,15 @@ function vistaResumen() {
     <a href="#" data-ir="fugas" class="btn-sec">Ver todas las fugas →</a>
   </section>` : ''}
 
+  ${a.fuentesIngreso.length > 1 ? `<section class="card">
+    <h3>¿De dónde viene la plata? <small>promedio mensual · marca qué es ingreso de verdad</small></h3>
+    <p class="nota">Una transferencia que recibes no siempre es ingreso: puede ser un reembolso (alguien te devuelve lo que pagaste por él) o plata tuya desde otra cuenta. Clasifícalas para que el ingreso y el ahorro sean reales.</p>
+    <table class="mini"><tr><th>Viene de</th><th>Veces</th><th>Al mes</th><th>¿Qué es?</th></tr>
+    ${a.fuentesIngreso.slice(0, 10).map((f) => `<tr><td>${esc(f.nombre)}</td><td>${f.veces}</td><td>${fmt(f.mes)}</td><td><select data-etiquetar="${esc(f.llave)}">
+      ${[['sueldo', 'Sueldo / remuneración'], ['ingresos', 'Otro ingreso (honorarios, negocio)'], ['devolucion', 'Reembolso (resta gasto)'], ['traspaso', 'Plata mía de otra cuenta']].map(([k, n]) => `<option value="${k}" ${k === f.cat ? 'selected' : ''}>${n}</option>`).join('')}
+    </select></td></tr>`).join('')}</table>
+  </section>` : ''}
+
   <div class="grid2">
     <section class="card"><h3>¿En qué se va la plata? <small>promedio mensual</small></h3>${graficoCategorias(a)}</section>
     <section class="card"><h3>Fijos, variables y ahorro</h3>${graficoDistribucion(a) || '<p class="muted">Necesito el ingreso para calcular la distribución.</p>'}
@@ -293,7 +302,7 @@ function vistaFugas() {
   return `<div class="toolbar">${selectorPeriodo(a)}</div>
   <p class="intro">Encontré <b>${fmt(a.recuperable)} al mes</b> (${fmt(a.recuperable * 12)} al año) que se puede recuperar ordenando estos puntos. Los marcados como <span class="chip">orden</span> no son plata perdida, pero sin etiquetar no se pueden controlar.</p>
   <div class="fugas">${a.fugas.map((f) => `
-    <article class="fuga-card nivel-${f.nivel}">
+    <article class="fuga-card nivel-${f.nivel} ${f.personas ? 'ancha' : ''}">
       <header><span class="ico">${f.icono}</span><div><h3>${esc(f.titulo)}</h3>
         <p>${f.mes ? `${fmt(f.mes)} al mes` : ''}${f.desorden ? ' <span class="chip">orden</span>' : ''}</p></div>
         ${f.recuperable ? `<div class="rec">+${fmt(f.recuperable)}<small>/mes recuperable</small></div>` : ''}</header>
@@ -375,7 +384,7 @@ function htmlEventos(compacto) {
   <form id="form-evento" class="form-evento">
     <input name="nombre" placeholder="¿Qué evento? (ej: cumpleaños de mamá)" required>
     <input name="fecha" type="month" required min="${hoyP}">
-    <input name="monto" type="number" placeholder="¿Cuánto costará?" required min="1" step="1000">
+    <input name="monto" type="number" placeholder="¿Cuánto costará?" required min="1" step="1">
     <button>Agregar</button>
   </form>
   ${ev.length ? `<table class="mini eventos">
@@ -455,7 +464,7 @@ function vistaManual() {
     <p>Efectivo, arriendo pagado por transferencia desde otra cuenta, la cuota del colegio, lo que pagas con otra tarjeta… Si es mensual y no está en las cartolas, agrégalo aquí.</p>
     <form id="form-manual" class="form-evento">
       <input name="nombre" placeholder="¿Qué gasto? (ej: feria en efectivo)" required>
-      <input name="monto" type="number" placeholder="Monto mensual" required min="1" step="500">
+      <input name="monto" type="number" placeholder="Monto mensual" required min="1" step="1">
       <select name="cat">${opts}</select>
       <button>Agregar</button>
     </form>

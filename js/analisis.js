@@ -1,4 +1,4 @@
-import { CATEGORIAS, GRUPOS_SUSCRIPCION, COMPRAS_EN_APPS, nombreServicio, destinatario, sinTildes } from './categorias.js';
+import { CATEGORIAS, GRUPOS_SUSCRIPCION, COMPRAS_EN_APPS, nombreServicio, destinatario, sinTildes, llave } from './categorias.js';
 
 const esGasto = (t) => t.signo < 0 && !CATEGORIAS[t.cat]?.neutro && !CATEGORIAS[t.cat]?.ingreso;
 const esIngreso = (t) => t.signo > 0 && CATEGORIAS[t.cat]?.ingreso;
@@ -57,8 +57,19 @@ export function analizar(state, periodo = null) {
     else if (t.cat === 'devolucion') s.gasto -= t.monto;
   }
 
+  // de dónde viene la plata (para que el usuario marque qué es ingreso real)
+  const porFuente = {};
+  for (const t of tx) {
+    if (t.signo < 0 || !['sueldo', 'ingresos', 'devolucion'].includes(t.cat) || t.fuente === 'tc') continue;
+    const k = llave(t.desc);
+    const f = (porFuente[k] ||= { llave: k, nombre: destinatario(t.desc) || t.desc, mes: 0, veces: 0, cat: t.cat });
+    f.mes += pm(t);
+    f.veces++;
+  }
+  const fuentesIngreso = Object.values(porFuente).sort((x, y) => y.mes - x.mes);
+
   return {
-    periodo, ingreso, gasto, ahorro: ingreso - gasto, fijo, variable: gasto - fijo,
+    periodo, ingreso, gasto, fuentesIngreso, ahorro: ingreso - gasto, fijo, variable: gasto - fijo,
     categorias, fugas, recuperable, provision, eventos,
     serie: Object.values(serie).sort((a, b) => a.periodo.localeCompare(b.periodo)),
     mesesPorFuente: Object.fromEntries(Object.entries(mesesPorFuente).map(([k, v]) => [k, [...v].sort()])),
@@ -173,6 +184,25 @@ function detectarFugas(tx, nMeses, state) {
     }
   }
 
+  // 6b. Línea de crédito: plata prestada por el banco (con intereses)
+  const linea = tx.filter((t) => t.fuente === 'cc' && t.signo > 0 && /LINEA (DE )?CREDITO/i.test(t.desc));
+  if (linea.length) {
+    const total = linea.reduce((a, t) => a + t.monto, 0);
+    fugas.push({
+      id: 'linea', icono: '🧯', nivel: 'alto',
+      titulo: `Usaste la línea de crédito ${linea.length} ${linea.length === 1 ? 'vez' : 'veces'}`, mes: 0, recuperable: 0,
+      detalle: `El banco te prestó ${fmt(total)} en el período porque la cuenta quedó corta. La línea cobra intereses altos (sobre 30% anual): con un colchón de un mes de gasto en la cuenta no se activa.`,
+    });
+  }
+  const efectivo = gastos.filter((t) => t.cat === 'efectivo');
+  if (efectivo.length) {
+    fugas.push({
+      id: 'efectivo', icono: '💵', nivel: 'info', desorden: true,
+      titulo: `${efectivo.length} retiros en efectivo`, mes: sumPM(efectivo), recuperable: 0,
+      detalle: 'El efectivo no deja rastro. Si es para algo fijo (feria, nana, propinas), regístralo en «Fuera de cartola» para que entre al análisis.',
+    });
+  }
+
   // 7. Desorden: plata que sale sin saber a qué
   const personas = gastos.filter((t) => t.cat === 'personas');
   if (personas.length) {
@@ -218,7 +248,7 @@ function detectarFugas(tx, nMeses, state) {
   if (dup.length) {
     fugas.push({
       id: 'duplicados', icono: '⚠️', nivel: 'medio',
-      titulo: `${dup.length} posibles cobros duplicados`, mes: sumPM(dup), recuperable: 0,
+      titulo: dup.length === 1 ? '1 posible cobro duplicado' : `${dup.length} posibles cobros duplicados`, mes: sumPM(dup), recuperable: 0,
       detalle: 'Mismo comercio, mismo monto y mismo día. Si alguno no lo reconoces, recláma al banco.',
       items: dup.slice(0, 8),
     });

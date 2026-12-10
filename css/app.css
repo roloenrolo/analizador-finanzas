@@ -97,7 +97,7 @@ select.periodo { font-weight: 600; }
 .leyenda i, .dist-leyenda i { display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin-right: .35rem; vertical-align: -1px; }
 .svg-meses { width: 100%; height: auto; display: block; }
 .svg-meses .base { stroke: var(--base); stroke-width: 1; }
-.svg-meses text { font-size: 11px; fill: var(--ink2); text-anchor: middle; font-variant-numeric: tabular-nums; }
+.svg-meses text { font-size: 10px; fill: var(--ink2); text-anchor: middle; font-variant-numeric: tabular-nums; }
 .svg-meses text.eje { fill: var(--ink); font-size: 12px; }
 .svg-meses .mes:hover rect { fill: rgba(0,0,0,.035); }
 
@@ -198,3 +198,6 @@ dialog::backdrop { background: rgba(20,24,32,.45); }
 .toggle { font-size: .9rem; display: flex; gap: .4rem; align-items: center; }
 .ecuacion .total.neg { background: var(--critical-bg); }
 .ecuacion .total.neg b { color: var(--critical); }
+.fuga-card.ancha { grid-column: 1 / -1; }
+.fuga-card.ancha table.mini { max-width: 900px; }
+label.inline input { width: 130px; }

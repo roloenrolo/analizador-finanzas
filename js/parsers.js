@@ -5,7 +5,7 @@
 export function parseMonto(raw) {
   if (raw == null) return NaN;
   if (typeof raw === 'number') return Math.round(raw);
-  let s = String(raw).replace(/\$|\s|CLP/gi, '');
+  let s = String(raw).replace(/\$|\s|CLP/gi, '').replace(/[.,:;]+$/, '');
   let neg = false;
   if (s.startsWith('-') || s.startsWith('(')) neg = true;
   if (s.endsWith('-')) neg = true;
@@ -124,77 +124,115 @@ export function parseTarjeta(lines) {
 const NUM_TOKEN = /^[+-]?\$?\d[\d.,]*-?$/;
 
 export function parseCuenta(lines) {
-  const cartolas = []; // una por "Saldo Anterior" encontrado
+  const cartolas = [];
   let actual = null;
   let titular = null;
+  let prevSaldo = null;
+  let descPendiente = null; // formato portal: la descripción viene en la línea de arriba
   const nueva = () => {
-    actual = { meta: { tipo: 'cc', titular }, tx: [] };
+    actual = { meta: { tipo: 'cc', titular, saldoAnterior: prevSaldo }, tx: [] };
     cartolas.push(actual);
   };
-  let prevSaldo = null;
-  for (let raw of lines) {
+  for (const raw of lines) {
     const line = raw
-      .replace(/[|¦]/g, ' ')
-      .replace(/\s[—–-]+\s/g, ' ')                       // guiones sueltos del OCR
-      .replace(/(\d{1,3}(?:,\d{3})+) (\d{2})(?=\s|$)/g, '$1.$2') // "12,725,328 00" -> "12,725,328.00"
+      .replace(/[|¦"“”«»]/g, ' ')
+      .replace(/^[^\dA-Za-z]+/, '')                                    // ". 14/05/2026", "* 01/06/2026"
+      .replace(/\s[—–-]+\s/g, ' ')                                    // guiones sueltos del OCR
+      .replace(/(\d)\s+[^\w\s$+-]?[A-Za-zÑñ]\s+(?=\d)/g, '$1 ')
+      .replace(/(\d):(\d{3})/g, '$1,$2')       // "30,000.00 Ñ 760,729.00"
+      .replace(/(\d{1,3}(?:,\d{3})+) (\d{2})(?=\s|$)/g, '$1.$2')      // "12,725,328 00" -> "12,725,328.00"
       .replace(/(\d{1,3}(?:\.\d{3})+) (\d{2})(?=\s|$)/g, '$1,$2')
       .replace(/\s+/g, ' ')
       .trim();
     if (!line) continue;
     let m;
-    if ((m = line.match(/Saldo Anterior\s*[:.]?\s*([+-])?\s*\$?\s*([\d.,]+)/i))) {
-      nueva();
-      prevSaldo = parseMonto(m[2]) * (m[1] === '-' ? -1 : 1);
-      actual.meta.saldoAnterior = prevSaldo;
-      continue;
+    // inicio de una cartola nueva
+    if (/ESTADO DE CUENTA|Estado de Cuentas|D[EÉ]BITO\s+CR[EÉ]DITO\s+SAL/i.test(line)) {
+      if (!actual || actual.tx.length) nueva();
+      descPendiente = null;
+      if (!/D[EÉ]BITO/i.test(line)) continue;
     }
     if (!actual && /^\d{2}[\/.-]\d{2}[\/.-]\d{4}/.test(line)) nueva();
     if (!actual) {
       if ((m = line.match(/Cliente\s+([A-ZÁÉÍÓÚÑ ]{6,})/))) titular = m[1].trim();
       continue;
     }
-    if ((m = line.match(/N[uú]mero de Cuenta\s*[:.]?\s*(\d{5,})/i))) actual.meta.cuenta = m[1].slice(-4);
-    if ((m = line.match(/Desde\s*[:.]?\s*(\d{2}\/\d{2}\/\d{4})/i))) actual.meta.desde = fechaLarga(m[1]).iso;
-    if ((m = line.match(/Hasta\s*[:.]?\s*(\d{2}\/\d{2}\/\d{4})/i))) actual.meta.hasta = fechaLarga(m[1]).iso;
-    if ((m = line.match(/Cargo\s*\/\s*Giros\W*\s*([\d][\d.,]+)/i))) actual.meta.totalCargos = parseMonto(m[1]);
-    if ((m = line.match(/Dep[oó]sitos\s*\/\s*Abonos\W*\s*([\d][\d.,]+(?: \d{2})?)/i))) actual.meta.totalAbonos = parseMonto(m[1]);
-    if ((m = line.match(/Saldo Actual\W*?([+-])?\s*([\d][\d.,]+)/i))) actual.meta.saldoFinal = parseMonto(m[2]) * (m[1] === '-' ? -1 : 1);
-    if ((m = line.match(/Cliente\s+([A-ZÁÉÍÓÚÑ ]{6,})/))) actual.meta.titular = m[1].trim();
+    // encabezado (tolerante a errores del OCR: "Soldo Anterior|", "Saldo nn", "Cargo! Giros")
+    if (!actual.tx.length && (m = line.match(/^\W*S[ao]ldo(?!\s*(?:Ac[tl]ual|CLP|Disponible|al\b|Final))\D{0,14}?([+-])?\s*(\d[\d.,]*\d)/i))) {
+      const v = parseMonto(m[2]);
+      if (!isNaN(v)) { prevSaldo = v * (m[1] === '-' ? -1 : 1); actual.meta.saldoAnterior = prevSaldo; }
+    }
+    if ((m = line.match(/Cliente\s+([A-ZÁÉÍÓÚÑ ]{6,})/))) actual.meta.titular = titular = m[1].trim();
+    if ((m = line.match(/N[uú]mero de Cuenta\W*(\d{5,})|Cuenta\s*:\s*(\d{5,})/i))) actual.meta.cuenta = (m[1] || m[2]).slice(-4);
+    if ((m = line.match(/Carg[oa]\W*\s*\W?\s*\S?iros\W*\s*(\d[\d.,]*\d)/i))) actual.meta.totalCargos = parseMonto(m[1]);
+    if ((m = line.match(/Abonos\W*\s*(\d[\d.,]*\d)/i))) actual.meta.totalAbonos = parseMonto(m[1]);
+    if ((m = line.match(/Saldo Ac[tl]ual\W*?([+-])?\s*(\d[\d.,]*\d)/i))) actual.meta.saldoFinal = parseMonto(m[2]) * (m[1] === '-' ? -1 : 1);
 
-    const f = line.match(/^(\d{2})[\/.-](\d{2})[\/.-](\d{4})\s+(.+)$/);
-    if (!f) continue;
+    // fila de movimiento: "dd/mm/aaaa DESCRIPCIÓN ... monto saldo"  o  (portal) "01-181 01/12/26 1 U4 DESCRIPCIÓN monto saldo"
+    let f = line.match(/^(\d{2})[\/.-](\d{2})[\/.-](\d{4})\s+(.+)$/);
+    let portal = false;
+    if (!f) { f = line.match(/^\S{2,8}\s+(\d{2})\/?(\d{2})\/(\d{2})\s+(.+)$/); portal = !!f; }
+    if (!f) {
+      if (/[A-Za-z]{3,}/.test(line) && !/Total|Saldo|Registros|DOCUMENTO|DESCRIPCI/i.test(line)) descPendiente = line;
+      continue;
+    }
+    const y = f[3].length === 2 ? 2000 + +f[3] : +f[3];
     const toks = f[4].split(' ');
     const nums = [];
-    while (toks.length && NUM_TOKEN.test(toks[toks.length - 1]) && nums.length < 2) nums.unshift(toks.pop());
+    while (toks.length && NUM_TOKEN.test(toks[toks.length - 1]) && nums.length < 3) nums.unshift(toks.pop());
+    while (toks.length && /^[.,:;'`´]+$/.test(toks[toks.length - 1])) toks.pop();
+    // basura entre montos (".", ":") ya se fue; si quedó un número antes, también cuenta
+    while (toks.length && NUM_TOKEN.test(toks[toks.length - 1]) && nums.length < 3) nums.unshift(toks.pop());
     if (nums.length < 2) continue; // líneas de resumen (un solo número) se ignoran
-    let desc = toks.join(' ').replace(/\s\d{1,2}$/, '').trim();
-    const monto = Math.abs(parseMonto(nums[0]));
-    const saldo = parseMonto(nums[1]);
+    const saldo = parseMonto(nums[nums.length - 1]);
+    const candidatos = nums.slice(0, -1).map((x) => Math.abs(parseMonto(x))).filter((x) => !isNaN(x));
+    let desc = toks.join(' ');
+    if (portal) desc = desc.replace(/^(?:\S{1,3}\s+)+/, '').replace(/_/g, ' ');
+    desc = desc.replace(/\s\d{1,2}$/, '').trim();
+    if ((!desc || !/[A-Za-z]{3,}/.test(desc)) && descPendiente) desc = descPendiente;
+    descPendiente = null;
+    let monto = candidatos[candidatos.length - 1];
     let signo = 0, revisar = false;
     if (prevSaldo != null && !isNaN(saldo)) {
       const delta = saldo - prevSaldo;
-      if (Math.abs(Math.abs(delta) - monto) <= 1) signo = Math.sign(delta);
-      else {
-        revisar = true;
-        signo = Math.sign(delta) || 0;
-      }
+      const exacto = candidatos.find((c) => Math.abs(c - Math.abs(delta)) <= 1);
+      if (exacto != null) { monto = exacto; signo = Math.sign(delta); }
+      else { revisar = true; signo = Math.sign(delta) || 0; }
     }
     if (!signo) {
       signo = /REMUNERA|ABONO|DEP[OÓ]SITO|PROVEEDOR|DEVOLUCI/i.test(desc) ? 1 : -1;
       revisar = true;
     }
+    const prev = prevSaldo;
     if (!isNaN(saldo)) prevSaldo = saldo;
     actual.tx.push({
-      fecha: isoDate(+f[3], +f[2], +f[1]),
+      prev, candidatos,
+      fecha: isoDate(y, +f[2], +f[1]),
       desc,
       monto: isNaN(monto) ? 0 : monto,
       signo, // +1 abono, -1 cargo
       saldo,
       revisar,
-      periodo: `${f[3]}-${f[2]}`,
+      periodo: `${y}-${f[2]}`,
     });
   }
-  // cuadratura contra los totales del encabezado
+  // Reparación: si el OCR leyó mal UN saldo, la fila siguiente lo delata.
+  for (const c of cartolas) {
+    for (let i = 0; i < c.tx.length - 1; i++) {
+      const a = c.tx[i], b = c.tx[i + 1];
+      if (!a.revisar || a.prev == null || isNaN(b.saldo)) continue;
+      const total = b.saldo - a.prev;
+      const sol = [];
+      for (const ma of a.candidatos) for (const mb of b.candidatos) for (const sa of [1, -1]) for (const sb of [1, -1])
+        if (Math.abs(sa * ma + sb * mb - total) <= 1) sol.push({ ma, mb, sa, sb });
+      const unicas = sol.filter((x, k) => sol.findIndex((y) => y.ma === x.ma && y.sa === x.sa && y.mb === x.mb && y.sb === x.sb) === k);
+      if (unicas.length !== 1) continue;
+      const u = unicas[0];
+      Object.assign(a, { monto: u.ma, signo: u.sa, saldo: a.prev + u.sa * u.ma, revisar: false });
+      Object.assign(b, { monto: u.mb, signo: u.sb, prev: a.saldo, revisar: false });
+    }
+    for (const t of c.tx) { delete t.prev; delete t.candidatos; }
+  }
   for (const c of cartolas) {
     const cargos = c.tx.filter((t) => t.signo < 0).reduce((a, t) => a + t.monto, 0);
     const abonos = c.tx.filter((t) => t.signo > 0).reduce((a, t) => a + t.monto, 0);
@@ -203,9 +241,14 @@ export function parseCuenta(lines) {
     const okTotales = c.meta.totalCargos != null && Math.abs(cargos - c.meta.totalCargos) <= 2;
     const okSaldo = c.meta.saldoFinal != null && c.meta.saldoAnterior != null &&
       Math.abs(c.meta.saldoAnterior + abonos - cargos - c.meta.saldoFinal) <= 2;
-    c.meta.cuadra = okTotales || okSaldo;
-    if (!c.meta.hasta && c.tx.length) c.meta.hasta = c.tx[c.tx.length - 1].fecha;
-    c.meta.periodo = (c.meta.hasta || '').slice(0, 7);
+    // si toda la cadena de saldos calzó línea a línea, la cartola está bien leída
+    const okCadena = c.meta.saldoAnterior != null && c.tx.length > 0 && c.tx.every((t) => !t.revisar);
+    c.meta.cuadra = okTotales || okSaldo || okCadena;
+    // el período es el mes más frecuente de los movimientos (el OCR a veces lee mal el año del encabezado)
+    const cuenta = {};
+    for (const t of c.tx) cuenta[t.periodo] = (cuenta[t.periodo] || 0) + 1;
+    c.meta.periodo = Object.entries(cuenta).sort((a, b) => b[1] - a[1])[0]?.[0];
+    c.meta.hasta = c.tx[c.tx.length - 1]?.fecha;
   }
   return cartolas.filter((c) => c.tx.length);
 }

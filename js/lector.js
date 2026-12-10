@@ -157,7 +157,13 @@ export async function leerArchivo(file, { onProgress, clave } = {}) {
     return [{ ...d, ocr }];
   }
   const cartolas = parseCuenta(lineas);
-  if (cartolas.length) return cartolas.map((c) => ({ ...c, ocr }));
+  if (cartolas.length) {
+    // el OCR a veces lee distinto el número de cuenta: dentro de un archivo, gana el más repetido
+    const votos = {};
+    cartolas.forEach((c) => c.meta.cuenta && (votos[c.meta.cuenta] = (votos[c.meta.cuenta] || 0) + 1));
+    const cuenta = Object.entries(votos).sort((a, b) => b[1] - a[1])[0]?.[0];
+    return cartolas.map((c) => ({ ...c, meta: { ...c.meta, cuenta: cuenta || c.meta.cuenta }, ocr }));
+  }
   // último intento: quizás es tarjeta sin encabezado reconocible
   const d = parseTarjeta(lineas);
   if (d.tx.length) return [{ ...d, ocr }];
