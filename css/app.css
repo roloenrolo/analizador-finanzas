@@ -201,3 +201,61 @@ dialog::backdrop { background: rgba(20,24,32,.45); }
 .fuga-card.ancha { grid-column: 1 / -1; }
 .fuga-card.ancha table.mini { max-width: 900px; }
 label.inline input { width: 130px; }
+
+/* ---------- salud financiera ---------- */
+.salud { display: grid; grid-template-columns: 240px 1fr; gap: 1.2rem; align-items: center; }
+@media (max-width: 800px) { .salud { grid-template-columns: 1fr; } }
+.salud-hero { display: flex; gap: 1rem; align-items: center; padding: .8rem 1rem; border-radius: 12px; background: var(--bg); }
+.salud-num b { font-size: 3rem; line-height: 1; letter-spacing: -.03em; }
+.salud-num span { color: var(--ink2); }
+.salud-hero small { display: block; color: var(--ink2); font-size: .8rem; }
+.salud-hero strong { font-size: 1.05rem; }
+.salud-hero.estado-critical { background: var(--critical-bg); } .salud-hero.estado-critical strong { color: var(--critical); }
+.salud-hero.estado-serious { background: #fff1e8; } .salud-hero.estado-serious strong { color: #a4471a; }
+.salud-hero.estado-warning { background: var(--warn-bg); } .salud-hero.estado-warning strong { color: var(--warn-ink); }
+.salud-hero.estado-good { background: var(--good-bg); } .salud-hero.estado-good strong { color: var(--good); }
+.pilares { display: grid; grid-template-columns: repeat(5, 1fr); gap: .9rem; }
+@media (max-width: 1000px) { .pilares { grid-template-columns: repeat(2, 1fr); } }
+.pilar { display: flex; flex-direction: column; gap: .3rem; cursor: default; }
+.pilar-top { display: flex; justify-content: space-between; font-size: .85rem; }
+.pilar-top b small { color: var(--ink2); font-weight: 400; }
+.pilar > small { color: var(--ink2); font-size: .78rem; }
+.medidor { height: 8px; background: #ececec; border-radius: 99px; overflow: hidden; }
+.medidor i { display: block; height: 100%; border-radius: 99px; }
+.estado-good { background: #0aac23; } .estado-warning { background: #fbb315; } .estado-serious { background: #f18a59; } .estado-critical { background: #dc3c3d; }
+.salud-hero[class*=estado-] { background-clip: padding-box; }
+
+/* ---------- flujo ---------- */
+.svg-flujo { width: 100%; height: auto; display: block; }
+.svg-flujo .link { fill: var(--s1); opacity: .22; transition: opacity .15s; }
+.svg-flujo .link.ahorro { fill: var(--s3); opacity: .45; }
+.svg-flujo .link:hover { opacity: .5; }
+.svg-flujo .nodo-gasto { fill: var(--s1); } .svg-flujo .nodo-ahorro { fill: var(--s3); }
+.svg-flujo .nodo-ing { fill: #4a4a4a; } .svg-flujo .nodo-deficit { fill: var(--critical); }
+.svg-flujo text { font-size: 13px; fill: var(--ink); }
+.svg-flujo .lbl-izq { text-anchor: end; font-weight: 600; }
+.svg-flujo .monto { fill: var(--ink2); font-weight: 400; font-size: 12px; }
+
+/* ---------- presupuesto ---------- */
+.ppto .num { text-align: right; }
+.input-ppto { width: 130px; text-align: right; padding: .3rem .5rem !important; }
+.ppto .avance { min-width: 190px; }
+.ppto .avance small { font-size: .78rem; color: var(--ink2); }
+.tabla-wrap.plano { box-shadow: none; margin-top: .6rem; }
+.agenda { list-style: none; padding: 0; margin: 0; }
+.agenda li { display: grid; grid-template-columns: 70px 1fr auto; gap: .6rem; align-items: center; padding: .4rem 0; border-bottom: 1px solid var(--line); font-size: .9rem; }
+.fecha-chip { background: #eef3fb; color: #1b4f8f; border-radius: 8px; padding: .15rem .4rem; font-size: .78rem; text-align: center; font-weight: 600; }
+.btn-pri { display: inline-block; }
+
+/* ---------- impresión ---------- */
+.solo-print { display: none; }
+@media print {
+  body { background: #fff; }
+  .top, .toolbar, .solo-pantalla, .botones, dialog, #tooltip, .btn-sec, nav { display: none !important; }
+  .solo-print { display: block; }
+  main { padding: 0; max-width: none; }
+  .card, .kpi, .fuga-card { box-shadow: none; border: 1px solid #ddd; break-inside: avoid; }
+  .grid2, .kpis { grid-template-columns: 1fr 1fr; }
+  .print-titulo { margin-bottom: 1rem; }
+  * { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+}

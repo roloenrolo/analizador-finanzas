@@ -270,3 +270,113 @@ function detectarFugas(tx, nMeses, state) {
 }
 
 export const fmt = (n) => (n < 0 ? '-' : '') + '$' + Math.round(Math.abs(n)).toLocaleString('es-CL');
+
+// ------------------------------------------------------------------
+// Salud financiera (0-100): 5 pilares de 20 puntos, cada uno explicable
+// ------------------------------------------------------------------
+export function saludFinanciera(state, a) {
+  const clamp = (v) => Math.max(0, Math.min(20, v));
+  const pilares = [];
+  const ing = a.ingreso || 0;
+
+  const tasa = ing ? a.ahorro / ing : 0;
+  pilares.push({
+    id: 'ahorro', nombre: 'Tasa de ahorro', puntos: clamp((tasa / 0.2) * 20),
+    valor: ing ? `${Math.round(tasa * 100)}%` : '—',
+    meta: 'Ahorrar al menos 20% de lo que entra',
+  });
+
+  const cc = state.tx.filter((t) => t.fuente === 'cc' && Number.isFinite(t.saldo)).sort((x, y) => x.fecha.localeCompare(y.fecha));
+  const ultimos = cc.slice(-30).map((t) => t.saldo);
+  const saldoProm = ultimos.length ? ultimos.reduce((s, v) => s + v, 0) / ultimos.length : 0;
+  const meses = a.gasto ? saldoProm / a.gasto : 0;
+  pilares.push({
+    id: 'colchon', nombre: 'Colchón', puntos: clamp((meses / 3) * 20),
+    valor: `${meses.toFixed(1).replace('.', ',')} meses`,
+    meta: 'Tener 3 meses de gasto disponibles (fondo de emergencia)',
+  });
+
+  const deuda = (a.categorias.find((c) => c.cat === 'comisiones')?.monto || 0);
+  const linea = a.fugas.find((f) => f.id === 'linea');
+  const pctDeuda = ing ? deuda / ing : 0;
+  pilares.push({
+    id: 'deuda', nombre: 'Deuda cara', puntos: clamp(20 - pctDeuda * 100 * 8 - (linea ? 6 : 0)),
+    valor: `${fmt(deuda)}/mes${linea ? ' + línea de crédito' : ''}`,
+    meta: 'Cero intereses: pagar el total de la tarjeta y no usar la línea',
+  });
+
+  const sinOrden = a.categorias.filter((c) => ['personas', 'mercadopago', 'otros', 'internacional', 'efectivo'].includes(c.cat)).reduce((s, c) => s + c.monto, 0);
+  const pctOrden = a.gasto ? 1 - sinOrden / a.gasto : 0;
+  pilares.push({
+    id: 'orden', nombre: 'Orden', puntos: clamp(((pctOrden - 0.5) / 0.45) * 20),
+    valor: `${Math.round(pctOrden * 100)}% identificado`,
+    meta: 'Saber a qué va al menos 95% de lo que sale',
+  });
+
+  const pctFuga = ing ? a.recuperable / ing : 0;
+  pilares.push({
+    id: 'fugas', nombre: 'Fugas', puntos: clamp(20 - (pctFuga / 0.12) * 20),
+    valor: `${fmt(a.recuperable)}/mes`,
+    meta: 'Que lo recuperable sea menos de 2% de lo que entra',
+  });
+
+  const total = Math.round(pilares.reduce((s, p) => s + p.puntos, 0));
+  const nivel = total >= 80 ? 'Sólida' : total >= 60 ? 'Bien, con ajustes' : total >= 40 ? 'Frágil' : 'En riesgo';
+  const estado = total >= 80 ? 'good' : total >= 60 ? 'warning' : total >= 40 ? 'serious' : 'critical';
+  return { total, nivel, estado, pilares: pilares.map((p) => ({ ...p, puntos: Math.round(p.puntos) })) };
+}
+
+// ------------------------------------------------------------------
+// Cobros recurrentes: mismo comercio/persona en 3+ meses, monto parecido
+// ------------------------------------------------------------------
+export function recurrentes(state) {
+  const grupos = {};
+  for (const t of state.tx) {
+    if (t.excluido || !esGasto(t)) continue;
+    const k = llave(t.desc);
+    (grupos[k] ||= []).push(t);
+  }
+  const mesesCC = new Set(state.tx.filter((t) => t.fuente === 'cc').map((t) => t.periodo)).size || 1;
+  const out = [];
+  for (const [k, txs] of Object.entries(grupos)) {
+    const meses = new Set(txs.map((t) => t.periodo));
+    const esSub = txs[0].cat === 'suscripciones';
+    if (meses.size < 3 && !(esSub && txs.every((t) => t.fuente === 'tc'))) continue;
+    const montos = txs.map((t) => t.monto).sort((x, y) => x - y);
+    const mediana = montos[Math.floor(montos.length / 2)];
+    const estable = montos.filter((m) => Math.abs(m - mediana) <= mediana * 0.3).length / montos.length;
+    if (estable < 0.6) continue;
+    const porMes = txs.length / meses.size;
+    const dias = txs.map((t) => +t.fecha.slice(8, 10)).sort((x, y) => x - y);
+    const dia = dias[Math.floor(dias.length / 2)];
+    const fuente = txs[0].fuente;
+    const base = fuente === 'cc' ? mesesCC : meses.size;
+    out.push({
+      llave: k, nombre: destinatario(txs[0].desc) || txs[0].desc, cat: txs[0].cat,
+      monto: mediana, vecesMes: porMes, mensual: txs.reduce((s, t) => s + t.monto, 0) / Math.max(base, meses.size),
+      dia, frecuencia: porMes >= 3.5 ? 'semanal' : porMes >= 1.8 ? 'quincenal' : 'mensual',
+      meses: meses.size, fuente,
+    });
+  }
+  return out.sort((x, y) => y.mensual - x.mensual);
+}
+
+// ------------------------------------------------------------------
+// Presupuesto sugerido: lo real, menos lo que proponen las fugas
+// ------------------------------------------------------------------
+export function presupuestoSugerido(a, state) {
+  const s = state.settings || {};
+  const red = (s.reduccionDelivery ?? 50) / 100;
+  const subs = a.fugas.find((f) => f.id === 'suscripciones');
+  const recorteSubs = subs ? subs.recuperable : 0;
+  const factor = { delivery: 1 - red, transporte: 0.7, restaurantes: 0.85, comisiones: 0, compras: 0.8, entretencion: 0.85, efectivo: 0.5 };
+  const redondear = (v) => Math.ceil(v / 5000) * 5000;
+  const out = {};
+  for (const c of a.categorias) {
+    let v = c.monto;
+    if (c.cat === 'suscripciones') v = c.monto - recorteSubs;
+    else if (factor[c.cat] != null) v = c.monto * factor[c.cat];
+    out[c.cat] = redondear(Math.max(0, v));
+  }
+  return out;
+}

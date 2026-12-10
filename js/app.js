@@ -1,13 +1,13 @@
 import { leerArchivo, NecesitaClave } from './lector.js';
 import { CATEGORIAS, categorizar, llave, destinatario } from './categorias.js';
-import { analizar, fmt, mesesUntil } from './analisis.js';
+import { analizar, fmt, mesesUntil, saludFinanciera, recurrentes, presupuestoSugerido } from './analisis.js';
 
 // ------------------------------------------------------------------
 // Estado (solo en localStorage de este navegador)
 // ------------------------------------------------------------------
 const KEY = 'finanzas-personales.v1';
 const vacio = () => ({
-  version: 1, tx: [], docs: [], overrides: {}, eventos: [], manual: [], titulares: [],
+  version: 1, tx: [], docs: [], overrides: {}, eventos: [], manual: [], titulares: [], presupuesto: {},
   tag: { activo: true, ida: 8, vuelta: 0, punta: 50, tramosIda: ['avo_colon_kennedy', 'cn_p80', 'cn_sb'], tramosVuelta: ['cn_ep', 'cn_p83', 'avo_kennedy_sur'] },
   settings: { reduccionDelivery: 50, cancelar: {}, tasaInversion: 4.5, mesesColchon: 1.5, sueldoManual: '' },
 });
@@ -245,6 +245,51 @@ function cobertura(a) {
   return partes.length ? `<p class="cobertura">Datos: ${partes.join(' · ')}. Cada fuente se promedia por sus propios meses.</p>` : '';
 }
 
+function htmlSalud(a) {
+  const sf = saludFinanciera(S, a);
+  const icono = { good: '✓', warning: '!', serious: '⚠', critical: '⚠' }[sf.estado];
+  return `<section class="card salud">
+    <div class="salud-hero estado-${sf.estado}">
+      <div class="salud-num"><b>${sf.total}</b><span>/100</span></div>
+      <div><small>Salud financiera</small><strong>${icono} ${sf.nivel}</strong></div>
+    </div>
+    <div class="pilares">${sf.pilares.map((p) => {
+      const est = p.puntos >= 16 ? 'good' : p.puntos >= 10 ? 'warning' : p.puntos >= 5 ? 'serious' : 'critical';
+      return `<div class="pilar" data-tip="<b>${esc(p.nombre)}: ${p.puntos}/20</b><br>Hoy: ${esc(p.valor)}<br>Meta: ${esc(p.meta)}">
+        <div class="pilar-top"><span>${esc(p.nombre)}</span><b>${p.puntos}<small>/20</small></b></div>
+        <div class="medidor"><i class="estado-${est}" style="width:${(p.puntos / 20) * 100}%"></i></div>
+        <small>${esc(p.valor)}</small></div>`;
+    }).join('')}</div>
+  </section>`;
+}
+
+function graficoFlujo(a) {
+  if (!a.ingreso && !a.gasto) return '';
+  const top = a.categorias.filter((c) => c.monto > 0).slice(0, 8);
+  const resto = a.categorias.slice(8).reduce((s, c) => s + Math.max(0, c.monto), 0);
+  const nodos = top.map((c) => ({ n: `${c.icono} ${c.nombre}`, v: c.monto, tipo: 'gasto' }));
+  if (resto > 0) nodos.push({ n: '• Resto', v: resto, tipo: 'gasto' });
+  if (a.ahorro > 0) nodos.push({ n: '💚 Ahorro', v: a.ahorro, tipo: 'ahorro' });
+  const totalDer = nodos.reduce((s, x) => s + x.v, 0);
+  const izq = [{ n: 'Ingresos', v: a.ingreso }];
+  if (a.gasto > a.ingreso) izq.push({ n: 'Déficit', v: a.gasto - a.ingreso });
+  const W = 920, gap = 6, H = Math.max(280, nodos.length * 30), x1 = 130, x2 = 470, nw = 12;
+  const esc1 = (H - gap * (nodos.length - 1)) / totalDer;
+  let yR = 0, yL = 0, links = '', nodosHtml = '';
+  const izqY = [];
+  let acc = 0;
+  for (const n of izq) { izqY.push(acc); nodosHtml += `<rect x="${x1 - nw}" y="${acc}" width="${nw}" height="${n.v * esc1}" rx="3" class="${n.n === 'Déficit' ? 'nodo-deficit' : 'nodo-ing'}"/><text x="${x1 - nw - 8}" y="${acc + (n.v * esc1) / 2}" class="lbl-izq">${n.n}</text><text x="${x1 - nw - 8}" y="${acc + (n.v * esc1) / 2 + 15}" class="lbl-izq monto">${fmt(n.v)}</text>`; acc += n.v * esc1; }
+  for (const n of nodos) {
+    const h = n.v * esc1;
+    const y0 = yL, y1 = yL + h, t0 = yR, t1 = yR + h, mx = (x1 + x2) / 2;
+    links += `<path d="M${x1},${y0} C${mx},${y0} ${mx},${t0} ${x2},${t0} L${x2},${t1} C${mx},${t1} ${mx},${y1} ${x1},${y1} Z" class="link ${n.tipo}" data-tip="<b>${esc(n.n)}</b><br>${fmt(n.v)} al mes<br>${pct(n.v, a.ingreso || a.gasto)}% de lo que entra"/>`;
+    nodosHtml += `<rect x="${x2}" y="${t0}" width="${nw}" height="${Math.max(1, h)}" rx="3" class="nodo-${n.tipo}"/>
+      <text x="${x2 + nw + 8}" y="${t0 + Math.max(h, 20) / 2 + 4}" class="lbl-der">${esc(n.n)} <tspan class="monto">${fmt(n.v)} · ${pct(n.v, a.ingreso || a.gasto)}%</tspan></text>`;
+    yL += h; yR += Math.max(h, 20) + gap;
+  }
+  return `<svg viewBox="-10 -6 ${W} ${yR + 12}" class="svg-flujo" role="img" aria-label="Flujo de la plata: ingresos hacia categorías de gasto y ahorro">${links}${nodosHtml}</svg>`;
+}
+
 function vistaResumen() {
   const a = analizar(S, periodoSel);
   const tasa = a.ingreso ? pct(a.ahorro, a.ingreso) : 0;
@@ -252,7 +297,9 @@ function vistaResumen() {
   const acciones = a.fugas.filter((f) => f.recuperable > 0).sort((x, y) => y.recuperable - x.recuperable).slice(0, 3);
   const sinIngreso = !a.ingreso;
   return `
-  <div class="toolbar">${selectorPeriodo(a)}${cobertura(a)}</div>
+  <div class="toolbar">${selectorPeriodo(a)}<button class="btn-sec solo-pantalla" id="imprimir">🖨️ Informe en PDF</button>${cobertura(a)}</div>
+  <div class="solo-print print-titulo"><h2>Informe de finanzas personales</h2><p>${periodoSel ? nomMes(periodoSel, true) : 'Promedio mensual'} · generado el ${new Date().toLocaleDateString('es-CL')}</p></div>
+  ${htmlSalud(a)}
   <section class="kpis">
     <div class="kpi"><span>Entra al mes</span><b>${fmt(a.ingreso)}</b>${sinIngreso ? '<small class="warn-txt">No detecté ingresos. <a href="#" data-ir="cargar">Ingresa tu sueldo</a></small>' : '<small>sueldo y otros abonos</small>'}</div>
     <div class="kpi"><span>Sale al mes</span><b>${fmt(a.gasto)}</b><small>${fmt(a.fijo)} fijo · ${fmt(a.variable)} variable</small></div>
@@ -286,6 +333,8 @@ function vistaResumen() {
       ${[['sueldo', 'Sueldo / remuneración'], ['ingresos', 'Otro ingreso (honorarios, negocio)'], ['devolucion', 'Reembolso (resta gasto)'], ['traspaso', 'Plata mía de otra cuenta']].map(([k, n]) => `<option value="${k}" ${k === f.cat ? 'selected' : ''}>${n}</option>`).join('')}
     </select></td></tr>`).join('')}</table>
   </section>` : ''}
+
+  <section class="card"><h3>¿Hacia dónde fluye la plata? <small>promedio mensual · pasa el mouse por cada flujo</small></h3>${graficoFlujo(a)}</section>
 
   <div class="grid2">
     <section class="card"><h3>¿En qué se va la plata? <small>promedio mensual</small></h3>${graficoCategorias(a)}</section>
@@ -346,6 +395,74 @@ function vistaMovimientos() {
       <td><input type="checkbox" data-excluir="${esc(t.id)}" ${t.excluido ? 'checked' : ''}></td>
     </tr>`).join('')}</tbody></table>
     ${lista.length > 600 ? '<p class="muted">Mostrando 600. Usa los filtros para acotar.</p>' : ''}</div>`;
+}
+
+// ---------------- Presupuesto + recurrentes ----------------
+function vistaPresupuesto() {
+  const a = analizar(S, periodoSel);
+  const sug = presupuestoSugerido(analizar(S, null), S);
+  const P = S.presupuesto || {};
+  const hayP = Object.keys(P).length > 0;
+  const cats = [...new Set([...a.categorias.map((c) => c.cat), ...Object.keys(P)])]
+    .filter((k) => CATEGORIAS[k] && !CATEGORIAS[k].ingreso && !CATEGORIAS[k].neutro)
+    .sort((x, y) => (P[y] ?? sug[y] ?? 0) - (P[x] ?? sug[x] ?? 0));
+  const real = Object.fromEntries(a.categorias.map((c) => [c.cat, c.monto]));
+  const totalP = cats.reduce((s, k) => s + (+P[k] || 0), 0);
+  const libre = a.ingreso - totalP - a.provision;
+  const filas = cats.map((k) => {
+    const c = CATEGORIAS[k], r = real[k] || 0, p = P[k];
+    const tiene = p != null && p !== '';
+    const ratio = tiene && +p > 0 ? r / +p : (tiene ? (r > 0 ? 9 : 0) : null);
+    const est = ratio == null ? '' : ratio <= 1 ? 'good' : ratio <= 1.15 ? 'warning' : 'critical';
+    const txt = ratio == null ? '<span class="muted">sin presupuesto</span>' : ratio <= 1 ? `✓ queda ${fmt(+p - r)}` : `⚠ ${fmt(r - +p)} sobre`;
+    return `<tr>
+      <td>${c.icono} ${esc(c.nombre)}</td>
+      <td class="num">${fmt(r)}</td>
+      <td class="num"><input type="number" min="0" step="1" class="input-ppto" data-ppto="${k}" value="${tiene ? p : ''}" placeholder="${fmt(sug[k] || 0)}"></td>
+      <td class="avance">${ratio == null ? '' : `<div class="medidor"><i class="estado-${est}" style="width:${Math.min(100, ratio * 100)}%"></i></div>`}<small>${txt}</small></td>
+    </tr>`;
+  }).join('');
+  const rec = recurrentes(S);
+  const totalRec = rec.reduce((s, r) => s + r.mensual, 0);
+  const hoy = new Date();
+  const proximos = rec.filter((r) => r.frecuencia === 'mensual').map((r) => {
+    let d = new Date(hoy.getFullYear(), hoy.getMonth(), Math.min(r.dia, 28));
+    if (d < new Date(hoy.getFullYear(), hoy.getMonth(), hoy.getDate())) d = new Date(hoy.getFullYear(), hoy.getMonth() + 1, Math.min(r.dia, 28));
+    return { ...r, prox: d };
+  }).sort((x, y) => x.prox - y.prox).filter((r) => (r.prox - hoy) / 864e5 <= 31);
+  return `<div class="toolbar">${selectorPeriodo(a)}<span class="muted">Comparando el presupuesto contra ${periodoSel ? nomMes(periodoSel, true) : 'tu promedio mensual'}.</span></div>
+  <section class="card">
+    <h3>Dale un trabajo a cada peso</h3>
+    <p>Decide de antemano cuánto va a cada categoría. Lo que no asignas a gasto ni a eventos queda libre para ahorrar o invertir. El sugerido parte de tu gasto real y aplica los recortes de «Dónde se escapa».</p>
+    <div class="ecuacion">
+      <div><small>Entra al mes</small><b>${fmt(a.ingreso)}</b></div><span>−</span>
+      <div><small>Presupuesto de gastos</small><b>${fmt(totalP)}</b></div><span>−</span>
+      <div><small>Provisión de eventos</small><b>${fmt(a.provision)}</b></div><span>=</span>
+      <div class="total ${libre < 0 ? 'neg' : ''}"><small>${libre < 0 ? 'Te faltaría' : 'Libre para ahorrar e invertir'}</small><b>${fmt(Math.abs(libre))}</b><small>${a.ingreso ? pct(Math.max(0, libre), a.ingreso) + '% de lo que entra' : ''}</small></div>
+    </div>
+    <div class="botones">
+      <button class="btn-pri" id="ppto-sugerido">${hayP ? 'Volver al presupuesto sugerido' : 'Usar presupuesto sugerido'}</button>
+      ${hayP ? '<button class="btn-sec" id="ppto-limpiar">Vaciar presupuesto</button>' : ''}
+    </div>
+    <div class="tabla-wrap plano"><table class="mini ppto">
+      <tr><th>Categoría</th><th class="num">Real</th><th class="num">Presupuesto</th><th>Avance</th></tr>${filas}
+      <tr class="total"><td>Total</td><td class="num"><b>${fmt(a.gasto)}</b></td><td class="num"><b>${fmt(totalP)}</b></td><td></td></tr>
+    </table></div>
+  </section>
+  <section class="card">
+    <h3>Cobros fijos detectados <small>se repiten 3 meses o más con un monto parecido</small></h3>
+    <p>Suman <b>${fmt(totalRec)}</b> al mes, el ${pct(totalRec, a.ingreso)}% de lo que entra, antes de gastar un peso en el día a día. Revisa si todos siguen valiendo la pena.</p>
+    <div class="grid2">
+      <div><table class="mini">
+        <tr><th>Qué</th><th>Frecuencia</th><th>Día</th><th class="num">Al mes</th></tr>
+        ${rec.slice(0, 18).map((r) => `<tr><td>${CATEGORIAS[r.cat]?.icono || ''} ${esc(r.nombre)}</td><td>${r.frecuencia}</td><td>${r.frecuencia === 'mensual' ? 'día ' + r.dia : '—'}</td><td class="num">${fmt(r.mensual)}</td></tr>`).join('')}
+      </table></div>
+      <div><h4>Próximos 30 días: ${fmt(proximos.reduce((s2, r) => s2 + r.monto, 0))} en cobros fijos</h4>
+        ${proximos.length ? `<ul class="agenda">${proximos.slice(0, 12).map((r) => `<li><span class="fecha-chip">${r.prox.getDate()} ${MESES[r.prox.getMonth()]}</span><span>${esc(r.nombre)}</span><b>${fmt(r.monto)}</b></li>`).join('')}</ul>` : '<p class="muted">Sin cobros mensuales detectados.</p>'}
+        <p class="nota">Asegúrate de tener esa plata en la cuenta antes de cada fecha: así no se activa la línea de crédito.</p>
+      </div>
+    </div>
+  </section>`;
 }
 
 // ---------------- Eventos futuros ----------------
@@ -487,6 +604,11 @@ function vistaCargar() {
     <div class="inline-inputs">
       <label>Sueldo líquido mensual (si no aparece en la cartola) <input type="number" step="1000" value="${S.settings.sueldoManual || ''}" data-setting="sueldoManual" placeholder="Usar lo detectado"></label>
     </div>
+    ${Object.keys(S.overrides).length ? `<h4>Reglas de categoría que has creado</h4>
+    <p class="nota">Cada vez que cambias una categoría, la app crea una regla para todos los movimientos iguales.</p>
+    <table class="mini"><tr><th>Cuando dice</th><th>Va a</th><th></th></tr>
+    ${Object.entries(S.overrides).map(([k, v]) => `<tr><td>${esc(k)}</td><td>${CATEGORIAS[v]?.icono || ''} ${esc(CATEGORIAS[v]?.nombre || v)}</td><td><button class="link" data-borrar-regla="${esc(k)}">✕ quitar</button></td></tr>`).join('')}
+    </table>` : ''}
     <p class="nota">Titulares detectados (sus transferencias entre cuentas propias no cuentan como gasto): ${S.titulares.map(esc).join(', ') || '—'}</p>
     <div class="botones">
       <button class="btn-sec" id="exportar">Descargar respaldo (.json)</button>
@@ -500,7 +622,7 @@ function vistaCargar() {
 // ------------------------------------------------------------------
 // Render + eventos de la UI
 // ------------------------------------------------------------------
-const VISTAS = { resumen: vistaResumen, fugas: vistaFugas, movimientos: vistaMovimientos, eventos: vistaEventos, manual: vistaManual, cargar: vistaCargar };
+const VISTAS = { resumen: vistaResumen, fugas: vistaFugas, presupuesto: vistaPresupuesto, movimientos: vistaMovimientos, eventos: vistaEventos, manual: vistaManual, cargar: vistaCargar };
 
 function render() {
   const main = $('#main');
@@ -515,7 +637,7 @@ function render() {
 function ir(v) { vista = v; render(); window.scrollTo({ top: 0 }); }
 
 document.addEventListener('click', (e) => {
-  const t = e.target.closest('[data-vista],[data-ir],[data-sug],[data-borrar-evento],[data-borrar-manual],[data-borrar-doc],#exportar,#borrar-todo,#dlg-cerrar');
+  const t = e.target.closest('[data-vista],[data-ir],[data-sug],[data-borrar-evento],[data-borrar-manual],[data-borrar-doc],[data-borrar-regla],#exportar,#borrar-todo,#dlg-cerrar,#imprimir,#ppto-sugerido,#ppto-limpiar');
   if (!t) return;
   if (t.dataset.vista) return ir(t.dataset.vista);
   if (t.dataset.ir) { e.preventDefault(); if (t.dataset.filtroCat) filtro = { ...filtro, cat: t.dataset.filtroCat }; return ir(t.dataset.ir); }
@@ -532,6 +654,10 @@ document.addEventListener('click', (e) => {
   if (t.dataset.borrarEvento) { S.eventos = S.eventos.filter((x) => x.id !== t.dataset.borrarEvento); guardar(); return refrescarEventos(); }
   if (t.dataset.borrarManual) { S.manual = S.manual.filter((x) => x.id !== t.dataset.borrarManual); guardar(); return render(); }
   if (t.dataset.borrarDoc) { S.tx = S.tx.filter((x) => x.doc !== t.dataset.borrarDoc); S.docs = S.docs.filter((d) => d.key !== t.dataset.borrarDoc); guardar(); return render(); }
+  if (t.dataset.borrarRegla) { delete S.overrides[t.dataset.borrarRegla]; for (const x of S.tx) delete x.catManual; recategorizar(); guardar(); return render(); }
+  if (t.id === 'imprimir') return window.print();
+  if (t.id === 'ppto-sugerido') { S.presupuesto = presupuestoSugerido(analizar(S, null), S); guardar(); return render(); }
+  if (t.id === 'ppto-limpiar') { S.presupuesto = {}; guardar(); return render(); }
   if (t.id === 'exportar') {
     const blob = new Blob([JSON.stringify(S)], { type: 'application/json' });
     const a = document.createElement('a');
@@ -579,6 +705,7 @@ document.addEventListener('change', (e) => {
     recategorizar(); guardar(); return render();
   }
   if (t.dataset.etiquetar) { if (!t.value) return; S.overrides[t.dataset.etiquetar] = t.value; recategorizar(); guardar(); return render(); }
+  if (t.dataset.ppto) { S.presupuesto = { ...S.presupuesto }; if (t.value === '') delete S.presupuesto[t.dataset.ppto]; else S.presupuesto[t.dataset.ppto] = Math.max(0, +t.value); guardar(); return render(); }
   if (t.dataset.excluir) { const tx = S.tx.find((x) => x.id === t.dataset.excluir); tx.excluido = t.checked; guardar(); return render(); }
   if (t.dataset.monto) { const tx = S.tx.find((x) => x.id === t.dataset.monto); tx.monto = Math.abs(+t.value); tx.revisar = false; guardar(); return render(); }
   if (t.dataset.cancelar != null) { S.settings.cancelar = { ...S.settings.cancelar, [t.dataset.cancelar]: t.checked }; guardar(); return render(); }
