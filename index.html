@@ -5,14 +5,17 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Mis finanzas en orden</title>
   <meta name="description" content="Analizador de finanzas personales: carga tus cartolas, descubre dónde se escapa la plata y provisiona tus eventos futuros. Todo se procesa en tu navegador.">
-  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>💰</text></svg>">
-  <link rel="stylesheet" href="css/app.css">
+  <link rel="icon" href="assets/domo-ia-simbolo-cobalto.svg" type="image/svg+xml">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@125,900&family=IBM+Plex+Mono:wght@400;600&family=IBM+Plex+Sans:wght@400;600&display=swap">
+  <link rel="stylesheet" href="css/app.css?v=3">
 </head>
 <body>
   <header class="top">
     <div class="marca">
-      <h1>Mis finanzas en orden</h1>
-      <span class="candado" title="Tus cartolas se leen en este navegador y no se suben a ningún servidor">🔒 Tus datos no salen de este navegador</span>
+      <img class="simbolo" src="assets/domo-ia-simbolo-cobalto.svg" alt="" width="30" height="30"><h1>Mis finanzas en orden</h1>
+      <span class="candado" title="Tus cartolas se leen en este navegador y no se suben a ningún servidor">Tus datos no salen de este navegador</span>
     </div>
     <nav>
       <button data-vista="resumen">Resumen</button>
@@ -27,6 +30,16 @@
 
   <main id="main"></main>
 
+  <footer class="pie superficie-oscura">
+    <div class="pie-in">
+      <a class="pie-marca" href="https://domo-ia.com" target="_blank" rel="noopener">
+        <span>por</span><img src="assets/domo-ia-lockup-blanco.svg" alt="Domo IA" height="28">
+      </a>
+      <p>Herramienta gratuita. Tus cartolas se leen en este navegador: nada se sube a ningún servidor, ni siquiera a los de Domo IA.</p>
+      <a class="pie-link" href="https://domo-ia.com" target="_blank" rel="noopener">domo-ia.com ↗</a>
+    </div>
+  </footer>
+
   <dialog id="dlg-eventos">
     <h2 id="dlg-eventos-titulo"></h2>
     <div id="dlg-eventos-cuerpo"></div>
@@ -34,6 +47,6 @@
   </dialog>
 
   <div id="tooltip" role="tooltip" hidden></div>
-  <script type="module" src="js/app.js"></script>
+  <script type="module" src="js/app.js?v=3"></script>
 </body>
 </html>

@@ -203,7 +203,7 @@ dialog::backdrop { background: rgba(20,24,32,.45); }
 label.inline input { width: 130px; }
 
 /* ---------- salud financiera ---------- */
-.salud { display: grid; grid-template-columns: 240px 1fr; gap: 1.2rem; align-items: center; }
+.salud { display: grid; grid-template-columns: 270px 1fr; gap: 1.2rem; align-items: center; }
 @media (max-width: 800px) { .salud { grid-template-columns: 1fr; } }
 .salud-hero { display: flex; gap: 1rem; align-items: center; padding: .8rem 1rem; border-radius: 12px; background: var(--bg); }
 .salud-num b { font-size: 3rem; line-height: 1; letter-spacing: -.03em; }
@@ -259,3 +259,150 @@ label.inline input { width: 130px; }
   .print-titulo { margin-bottom: 1rem; }
   * { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
 }
+
+/* =====================================================================
+   Domo IA · kit de marca v2 — blanco, papel, negro y un solo acento cobalto.
+   Radio 0, reglas negras de 1px/3px, Archivo 900 ancho 125, Plex Sans y Plex Mono.
+   El color clasifica por forma: todo estado lleva ícono y texto.
+   ===================================================================== */
+:root {
+  --bg: #F5F5F5; --surface: #FFFFFF; --ink: #0A0A0A; --ink2: #6B6B6B; --line: #E4E4E4; --base: #C9C9C9;
+  --accent: #1F3BFF; --accent-osc: #7A8CFF;
+  --s1: #1F3BFF; --s2: #0A0A0A; --s3: #C9C9C9;
+  --good: #1F3BFF; --good-bg: #FFFFFF; --critical: #0A0A0A; --critical-bg: #FFFFFF; --warn-bg: #F5F5F5; --warn-ink: #0A0A0A;
+  --radius: 0;
+  --display: "Archivo", "Arial Black", system-ui, sans-serif;
+  --mono: "IBM Plex Mono", ui-monospace, Menlo, monospace;
+  font-family: "IBM Plex Sans", system-ui, -apple-system, sans-serif;
+}
+*, *::before, *::after { border-radius: 0 !important; }
+body { line-height: 1.5; }
+h1, h2, h3 { font-family: var(--display); font-weight: 900; font-stretch: 125%; letter-spacing: -.02em; line-height: 1.05; }
+h3 { font-size: 1.05rem; }
+h3 small, h4 { font-family: var(--mono); font-weight: 400; font-stretch: 100%; letter-spacing: .06em; text-transform: uppercase; font-size: .7rem; color: var(--ink2); }
+h4 { color: var(--ink); font-weight: 600; margin: 0 0 .6rem; }
+a { color: var(--accent); }
+.verde, .acciones strong, .fuga-card .rec, table.mov .abono, .privacidad { color: var(--accent); }
+.mono, .kpi span, .ecuacion small, table.mini th, table.mov th, .pilar-top span, .salud-hero small, .fecha-chip, .chip, .tag-fuga, .cobertura, .leyenda, .barra-valor small {
+  font-family: var(--mono); text-transform: uppercase; letter-spacing: .06em; }
+.kpi span, .ecuacion small, table.mini th, table.mov th, .pilar-top span, .salud-hero small { font-size: .68rem; }
+
+/* encabezado */
+.top { background: #fff; border-bottom: 3px solid var(--ink); }
+.marca { max-width: 1180px; padding: 1rem 1.2rem .5rem; }
+.marca .simbolo { width: 30px; height: 30px; }
+.marca h1 { font-size: 1.45rem; }
+.candado { font-family: var(--mono); text-transform: uppercase; letter-spacing: .06em; font-size: .66rem; color: var(--ink); background: #fff; border: 1px solid var(--ink); padding: .25rem .55rem; }
+.candado::before { content: "■ "; color: var(--accent); }
+nav button { font-family: var(--mono); text-transform: uppercase; letter-spacing: .06em; font-size: .74rem; color: var(--ink2); padding: .7rem .75rem; border-bottom-width: 4px; }
+nav button.activo { color: var(--ink); border-bottom-color: var(--accent); }
+
+/* superficies */
+.card, .kpi, .fuga-card, .tabla-wrap, .pasos, .carga-fila { box-shadow: none; border: 1px solid var(--ink); }
+.tabla-wrap.plano { border: 0; }
+.card > h3:first-child { padding-bottom: .55rem; border-bottom: 1px solid var(--ink); margin-bottom: .9rem; }
+select, input[type=number], input[type=search], input[type=month], input:not([type]), input[type=password] { border: 1px solid var(--ink); background: #fff; }
+select:focus, input:focus, button:focus-visible { outline: 3px solid var(--accent); outline-offset: 1px; }
+
+/* KPIs: cifra grande en Archivo */
+.kpi b, .ecuacion b, .salud-num b, .tag-total b { font-family: var(--display); font-weight: 900; font-stretch: 125%; letter-spacing: -.03em; }
+.kpi b { font-size: 1.85rem; }
+.kpi.bien small { color: var(--accent); }
+.kpi.mal { background: var(--ink); color: #fff; } .kpi.mal span, .kpi.mal small { color: #B4B4B4; }
+.kpi.fuga { background: var(--accent); border-color: var(--accent); color: #fff; box-shadow: none; }
+.kpi.fuga span, .kpi.fuga small { color: #fff; }
+
+/* ecuación del plan */
+.ecuacion > div { background: var(--bg); border: 1px solid var(--line); }
+.ecuacion > span { font-family: var(--display); font-weight: 900; color: var(--ink); }
+.ecuacion .total { background: var(--accent); border-color: var(--accent); }
+.ecuacion .total b, .ecuacion .total small { color: #fff; }
+.ecuacion .total.neg { background: var(--ink); border-color: var(--ink); }
+.ecuacion .total.neg b, .ecuacion .total.neg small { color: #fff; }
+.ecuacion .total.neg small:first-child::before { content: "⚠ "; }
+
+/* salud financiera */
+.salud-hero { background: var(--bg); border: 1px solid var(--ink); }
+.salud-num b { font-size: 3.4rem; }
+.salud-hero.estado-critical, .salud-hero.estado-serious { background: var(--ink); color: #fff; }
+.salud-hero.estado-critical strong, .salud-hero.estado-serious strong { color: #fff; }
+.salud-hero.estado-critical small, .salud-hero.estado-serious small, .salud-hero.estado-critical .salud-num span, .salud-hero.estado-serious .salud-num span { color: #B4B4B4; }
+.salud-hero.estado-warning { background: var(--bg); } .salud-hero.estado-warning strong { color: var(--ink); }
+.salud-hero.estado-good { background: var(--accent); border-color: var(--accent); color: #fff; } .salud-hero.estado-good strong, .salud-hero.estado-good small { color: #fff; }
+.medidor { height: 10px; background: #fff; border: 1px solid var(--ink); }
+.medidor i { height: 100%; }
+.estado-good { background: var(--accent); }
+.estado-warning { background: #6B6B6B; }
+.estado-serious, .estado-critical { background: var(--ink); }
+.medidor i.estado-serious, .medidor i.estado-critical { background: repeating-linear-gradient(135deg, var(--ink) 0 3px, #fff 3px 5px); }
+.pilar-top b { font-family: var(--display); font-weight: 900; font-stretch: 125%; }
+
+/* acciones y fugas */
+.acciones li { border-bottom: 1px solid var(--line); }
+.acciones strong, .fuga-card .rec { font-family: var(--display); font-weight: 900; font-stretch: 125%; letter-spacing: -.02em; }
+.fuga-card { border-top-width: 4px; border-top-color: var(--ink); }
+.fuga-card.nivel-alto { border-top-color: var(--accent); border-top-width: 6px; }
+.fuga-card.nivel-medio { border-top-color: var(--accent); }
+.fuga-card.nivel-info { border-top-color: var(--base); }
+.tag-fuga { background: var(--accent); color: #fff; border: 0; font-size: .6rem; padding: .1rem .35rem; }
+.chip { background: var(--bg); color: var(--ink); border: 1px solid var(--ink); font-size: .62rem; }
+.chip.warn { background: var(--ink); color: #fff; }
+
+/* gráficos */
+.barra-track i { background: var(--accent); }
+.barra-fila:hover { background: var(--bg); }
+.svg-flujo .link { fill: var(--base); opacity: .55; }
+.svg-flujo .link.ahorro { fill: var(--accent); opacity: .5; }
+.svg-flujo .link:hover { opacity: .9; }
+.svg-flujo .nodo-gasto { fill: var(--ink); } .svg-flujo .nodo-ahorro { fill: var(--accent); }
+.svg-flujo .nodo-ing { fill: var(--ink); } .svg-flujo .nodo-deficit { fill: #6B6B6B; }
+.svg-flujo text { font-family: "IBM Plex Sans", system-ui, sans-serif; }
+.svg-flujo .lbl-izq { font-family: "Archivo", sans-serif; font-weight: 900; font-stretch: 125%; }
+#tooltip { background: var(--ink); box-shadow: none; border-left: 4px solid var(--accent); }
+.dist i { border-radius: 0; }
+
+/* tablas */
+table.mov th { background: #fff; border-bottom: 1px solid var(--ink); }
+table.mini th { border-bottom: 1px solid var(--ink); }
+table.mov tr.rev { background: #EEF0FF; }
+table.mini tr.total td { border-top: 3px solid var(--ink); }
+
+/* botones */
+.form-evento button, form.clave button:not(.link), .btn-pri { background: var(--accent); font-family: var(--mono); text-transform: uppercase; letter-spacing: .06em; font-size: .78rem; padding: .7rem 1.1rem; }
+.form-evento button:hover, .btn-pri:hover { background: var(--ink); }
+.btn-sec, .btn-peligro, .chip-btn { border: 1px solid var(--ink); background: #fff; color: var(--ink); }
+.btn-sec { font-family: var(--mono); text-transform: uppercase; letter-spacing: .06em; font-size: .74rem; }
+.btn-sec:hover, .chip-btn:hover { background: var(--ink); color: #fff; border-color: var(--ink); }
+.btn-peligro { color: var(--ink); } .btn-peligro:hover { background: var(--ink); color: #fff; }
+.chip-btn.destacado { border-color: var(--accent); background: #EEF0FF; }
+.fecha-chip { background: var(--ink); color: #fff; }
+
+/* carga */
+.drop { border: 2px dashed var(--ink); background: #fff; }
+.drop:hover, .drop.sobre { border-color: var(--accent); background: #EEF0FF; }
+.carga-fila .barra i { background: var(--accent); }
+.hero-vacio h2 { font-size: 2.2rem; }
+
+/* diálogo */
+dialog { border: 1px solid var(--ink); border-top: 6px solid var(--accent); box-shadow: 12px 12px 0 rgba(10,10,10,.9); }
+dialog::backdrop { background: rgba(10,10,10,.55); }
+.tag-total { background: var(--bg); border: 1px solid var(--line); }
+
+/* pie: por Domo IA */
+.pie { background: #0A0A0A; color: #F5F5F5; margin-top: 2.5rem; border-top: 6px solid var(--accent); }
+.pie-in { max-width: 1180px; margin: 0 auto; padding: 1.6rem 1.2rem; display: grid; grid-template-columns: auto 1fr auto; gap: 1.6rem; align-items: center; }
+@media (max-width: 760px) { .pie-in { grid-template-columns: 1fr; gap: .8rem; } }
+.pie-marca { display: flex; align-items: center; gap: .6rem; text-decoration: none; color: #F5F5F5; }
+.pie-marca span { font-family: var(--mono); text-transform: uppercase; letter-spacing: .08em; font-size: .72rem; color: #B4B4B4; }
+.pie-marca img { height: 28px; width: auto; display: block; }
+.pie p { margin: 0; color: #B4B4B4; font-size: .85rem; max-width: 560px; }
+.pie-link { font-family: var(--mono); text-transform: uppercase; letter-spacing: .08em; font-size: .74rem; color: var(--accent-osc); text-decoration: none; }
+.pie-link:hover { color: #fff; }
+
+@media print {
+  .pie { display: block !important; background: #fff; color: var(--ink); border-top: 3px solid var(--ink); margin-top: 1rem; }
+  .pie-marca img { filter: invert(1); } .pie p, .pie-marca span { color: var(--ink2); }
+  .kpi.fuga, .ecuacion .total, .salud-hero { -webkit-print-color-adjust: exact; }
+}
+.barra-fila { grid-template-columns: minmax(200px, 40%) 1fr auto; }
+.fuga-card header h3 { font-family: "IBM Plex Sans", system-ui, sans-serif; font-stretch: 100%; font-weight: 600; letter-spacing: 0; font-size: 1rem; line-height: 1.3; }

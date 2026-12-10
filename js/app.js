@@ -407,7 +407,7 @@ function vistaPresupuesto() {
     .filter((k) => CATEGORIAS[k] && !CATEGORIAS[k].ingreso && !CATEGORIAS[k].neutro)
     .sort((x, y) => (P[y] ?? sug[y] ?? 0) - (P[x] ?? sug[x] ?? 0));
   const real = Object.fromEntries(a.categorias.map((c) => [c.cat, c.monto]));
-  const totalP = cats.reduce((s, k) => s + (+P[k] || 0), 0);
+  const totalP = cats.reduce((s, k) => s + (+(hayP ? P[k] : sug[k]) || 0), 0);
   const libre = a.ingreso - totalP - a.provision;
   const filas = cats.map((k) => {
     const c = CATEGORIAS[k], r = real[k] || 0, p = P[k];
@@ -436,7 +436,7 @@ function vistaPresupuesto() {
     <p>Decide de antemano cuánto va a cada categoría. Lo que no asignas a gasto ni a eventos queda libre para ahorrar o invertir. El sugerido parte de tu gasto real y aplica los recortes de «Dónde se escapa».</p>
     <div class="ecuacion">
       <div><small>Entra al mes</small><b>${fmt(a.ingreso)}</b></div><span>−</span>
-      <div><small>Presupuesto de gastos</small><b>${fmt(totalP)}</b></div><span>−</span>
+      <div><small>${hayP ? 'Presupuesto de gastos' : 'Presupuesto sugerido'}</small><b>${fmt(totalP)}</b></div><span>−</span>
       <div><small>Provisión de eventos</small><b>${fmt(a.provision)}</b></div><span>=</span>
       <div class="total ${libre < 0 ? 'neg' : ''}"><small>${libre < 0 ? 'Te faltaría' : 'Libre para ahorrar e invertir'}</small><b>${fmt(Math.abs(libre))}</b><small>${a.ingreso ? pct(Math.max(0, libre), a.ingreso) + '% de lo que entra' : ''}</small></div>
     </div>
