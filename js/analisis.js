@@ -1,4 +1,4 @@
-import { categorizar, CATEGORIAS, GRUPOS_SUSCRIPCION, COMPRAS_EN_APPS, nombreServicio, destinatario, sinTildes, llave } from './categorias.js?v=8';
+import { categorizar, CATEGORIAS, GRUPOS_SUSCRIPCION, COMPRAS_EN_APPS, nombreServicio, destinatario, sinTildes, llave } from './categorias.js?v=9';
 
 const esGasto = (t) => t.signo < 0 && !CATEGORIAS[t.cat]?.neutro && !CATEGORIAS[t.cat]?.ingreso;
 const esIngreso = (t) => t.signo > 0 && CATEGORIAS[t.cat]?.ingreso;
@@ -403,4 +403,50 @@ export function presupuestoSugerido(a, state) {
     out[c.cat] = redondear(Math.max(0, v));
   }
   return out;
+}
+
+// ------------------------------------------------------------------
+// Plan de acción: de mayor a menor impacto, desde el resultado de hoy hasta el ahorro
+// ------------------------------------------------------------------
+const COMO = {
+  delivery: 'Define días fijos de delivery (por ejemplo, solo viernes y sábado) y deja la app fuera de la pantalla de inicio. Cocinar en tanda el domingo cubre la semana.',
+  suscripciones: 'Cancela hoy las marcadas en la tarjeta de suscripciones: deja un solo servicio de música y uno de series. Revisa las compras dentro de apps en Google Play y Apple.',
+  comisiones: 'Activa el pago automático (PAT) por el total facturado de la tarjeta y pide al ejecutivo bajar o eliminar la comisión de mantención del plan.',
+  transporte: 'Agrupa trayectos y usa el auto o transporte público en los viajes repetidos; deja Uber para la noche o lo urgente.',
+  hormiga: 'Fija un monto semanal para gastos chicos (cafés, snacks, kioscos) y págalos con una sola tarjeta para verlos sumar.',
+};
+const PALANCAS = [
+  { cat: 'mercadopago', pct: 15, titulo: 'Identificar y recortar los pagos por Mercado Pago', como: 'Revisa en la app de Mercado Pago a qué corresponde cada cobro y etiquétalo aquí. Lo que no reconozcas o no necesites, córtalo.' },
+  { cat: 'personas', pct: 10, titulo: 'Ordenar las transferencias a personas', como: 'Etiqueta en «Dónde se escapa» a quién le transfieres y por qué. Las recurrentes que no son obligación, ponles un tope mensual.' },
+  { cat: 'internacional', pct: 20, titulo: 'Tope a las compras internacionales', como: 'Revisa qué son (apps, tiendas online, viajes). Define un monto mensual y desactiva las compras en un clic de las tiendas que más usas.' },
+  { cat: 'seguros', pct: 15, titulo: 'Cotizar los seguros', como: 'Pide cotización de los mismos seguros en 2 o 3 compañías o con un corredor. Revisa que no haya coberturas repetidas entre el auto, la tarjeta y el crédito.' },
+  { cat: 'otros', pct: 15, titulo: 'Revisar los cargos sin categoría', como: 'Abre Movimientos, filtra «Otros» y clasifica. Lo que no reconozcas puede ser un cobro que se puede cortar.' },
+  { cat: 'restaurantes', pct: 20, titulo: 'Presupuesto para salir a comer', como: 'Define cuántas salidas al mes y un monto. Cuando se acaba, se acaba hasta el mes siguiente.' },
+  { cat: 'entretencion', pct: 20, titulo: 'Tope a la entretención', como: 'Define un monto mensual y prioriza lo que más disfrutas.' },
+];
+
+export function planAccion(a) {
+  const acciones = [];
+  for (const f of a.fugas) {
+    if (!(f.recuperable > 0)) continue;
+    acciones.push({ id: f.id, icono: f.icono, titulo: f.titulo, como: COMO[f.id] || f.detalle, monto: f.recuperable, tipo: 'fuga' });
+  }
+  for (const p of PALANCAS) {
+    const c = a.categorias.find((x) => x.cat === p.cat);
+    const monto = c ? Math.round(c.monto * p.pct / 100) : 0;
+    if (monto < 10000) continue;
+    acciones.push({ id: p.cat, icono: c.icono, titulo: `${p.titulo} (${p.pct}%)`, como: p.como, monto, tipo: 'palanca' });
+  }
+  acciones.sort((x, y) => y.monto - x.monto);
+  const metas = [
+    { v: 0, nombre: 'Sales del rojo' },
+    { v: a.ingreso * 0.1, nombre: 'Ahorras 10% de lo que entra' },
+    { v: a.ingreso * 0.2, nombre: 'Ahorras 20% de lo que entra' },
+  ];
+  let saldo = a.ahorro;
+  for (const x of acciones) {
+    x.desde = saldo; saldo += x.monto; x.hasta = saldo;
+    x.meta = metas.filter((m) => x.desde < m.v && x.hasta >= m.v).map((m) => m.nombre).pop() || null;
+  }
+  return { inicio: a.ahorro, final: saldo, acciones, metas: metas.map((m) => ({ ...m, logra: saldo >= m.v })) };
 }

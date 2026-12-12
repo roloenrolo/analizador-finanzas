@@ -1,6 +1,6 @@
-import { leerArchivo, NecesitaClave } from './lector.js?v=8';
-import { CATEGORIAS, categorizar, llave, destinatario } from './categorias.js?v=8';
-import { analizar, fmt, mesesUntil, saludFinanciera, recurrentes, presupuestoSugerido } from './analisis.js?v=8';
+import { leerArchivo, NecesitaClave } from './lector.js?v=9';
+import { CATEGORIAS, categorizar, llave, destinatario } from './categorias.js?v=9';
+import { analizar, fmt, mesesUntil, saludFinanciera, recurrentes, presupuestoSugerido, planAccion } from './analisis.js?v=9';
 
 // ------------------------------------------------------------------
 // Estado (solo en localStorage de este navegador)
@@ -362,12 +362,48 @@ function vistaResumen() {
   ${periodoSel ? '' : `<section class="card"><h3>Mes a mes</h3>${graficoMeses(a)}</section>`}`;
 }
 
+function htmlPlan(a) {
+  const p = planAccion(a);
+  if (!p.acciones.length) return '';
+  const xmin = Math.min(0, p.inicio), xmax = Math.max(p.final, 0), span = xmax - xmin || 1;
+  const X = (v) => ((v - xmin) / span) * 100;
+  const rojo = p.inicio < 0;
+  const meta10 = p.metas[1], meta20 = p.metas[2];
+  return `<section class="card plan">
+    <h3>${rojo ? 'Tu plan para salir del rojo y empezar a ahorrar' : 'Tu plan para ahorrar más'} <small>de mayor a menor impacto · promedio mensual</small></h3>
+    <div class="plan-resumen">
+      <div><small>Hoy</small><b class="${rojo ? 'neg' : ''}">${fmt(p.inicio)}</b><span>${rojo ? 'te falta cada mes' : 'te queda cada mes'}</span></div>
+      <div class="flecha">→</div>
+      <div class="meta"><small>Con todo el plan</small><b>${fmt(p.final)}</b><span>${a.ingreso ? pct(Math.max(0, p.final), a.ingreso) + '% de lo que entra · ' + fmt(p.final * 12) + ' al año' : ''}</span></div>
+    </div>
+    <p class="nota">Cada paso suma al anterior. Las fugas usan lo que detecté en tus cartolas; las palancas (⚙) proponen un recorte razonable sobre categorías grandes y las puedes ajustar en Presupuesto.</p>
+    <ol class="escalera">
+      ${p.acciones.map((x, i) => {
+        const l = Math.min(X(x.desde), X(x.hasta)), w = Math.max(0.6, Math.abs(X(x.hasta) - X(x.desde)));
+        return `<li class="${x.meta ? 'hito' : ''}">
+          <span class="paso">${i + 1}</span>
+          <div class="accion"><b>${x.icono} ${esc(x.titulo)}${x.tipo === 'palanca' ? ' <span class="chip">⚙ palanca</span>' : ''}</b><p>${esc(x.como)}</p></div>
+          <div class="impacto"><strong>+${fmt(x.monto)}</strong><small>quedas en ${fmt(x.hasta)}</small></div>
+          <div class="pista" aria-hidden="true"><i class="cero" style="left:${X(0)}%"></i><i class="tramo ${x.hasta <= 0 ? 'bajo' : ''}" style="left:${l}%;width:${w}%"></i></div>
+          ${x.meta ? `<div class="hito-txt">✓ ${esc(x.meta)}</div>` : ''}
+        </li>`;
+      }).join('')}
+    </ol>
+    <div class="plan-pie">
+      <p><b>Para que no vuelva a pasar:</b> con el primer excedente arma un colchón de un mes de gasto en una cuenta aparte, y pide al banco bajar el cupo de la línea de crédito. Así una mala semana no termina en intereses.</p>
+      ${!meta20.logra ? `<p class="nota">Con todo el plan llegas a ${pct(Math.max(0, p.final), a.ingreso)}% de ahorro${meta10.logra ? '' : ' (bajo el 10%)'}. Para el 20% hay que revisar los gastos fijos grandes: vivienda, créditos y seguros.</p>` : ''}
+    </div>
+  </section>`;
+}
+
 function vistaFugas() {
   const a = analizar(S, periodoSel);
   if (!a.fugas.length) return '<p class="muted">No encontré fugas con los datos cargados.</p>';
   const cats = Object.entries(CATEGORIAS).filter(([, c]) => !c.ingreso && !c.neutro && c.nombre);
   return `<div class="toolbar">${selectorPeriodo(a)}</div>
   <p class="intro">Encontré <b>${fmt(a.recuperable)} al mes</b> (${fmt(a.recuperable * 12)} al año) que se puede recuperar ordenando estos puntos. Los marcados como <span class="chip">orden</span> no son plata perdida, pero sin etiquetar no se pueden controlar.</p>
+  ${htmlPlan(a)}
+  <h3 class="sub-fugas">El detalle de cada fuga</h3>
   <div class="fugas">${a.fugas.map((f) => `
     <article class="fuga-card nivel-${f.nivel} ${f.personas ? 'ancha' : ''}">
       <header><span class="ico">${f.icono}</span><div><h3>${esc(f.titulo)}</h3>
