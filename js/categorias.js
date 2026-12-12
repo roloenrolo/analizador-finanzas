@@ -20,6 +20,8 @@ export const CATEGORIAS = {
   efectivo:      { nombre: 'Retiros en efectivo',      fijo: false, icono: '💵' },
   internacional: { nombre: 'Compras internacionales',  fijo: false, icono: '🌎' },
   comisiones:    { nombre: 'Intereses y comisiones',   fijo: false, icono: '🏦' },
+  creditos:      { nombre: 'Pago de créditos',         fijo: true,  icono: '💳' },
+  otracuenta:    { nombre: 'Gastos desde otra cuenta', fijo: false, icono: '🏧' },
   otros:         { nombre: 'Otros',                    fijo: false, icono: '•' },
   // no son gasto
   sueldo:        { nombre: 'Sueldo',                   ingreso: true, icono: '💰' },

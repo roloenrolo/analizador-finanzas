@@ -1,6 +1,6 @@
-import { leerArchivo, NecesitaClave } from './lector.js';
-import { CATEGORIAS, categorizar, llave, destinatario } from './categorias.js';
-import { analizar, fmt, mesesUntil, saludFinanciera, recurrentes, presupuestoSugerido } from './analisis.js';
+import { leerArchivo, NecesitaClave } from './lector.js?v=4';
+import { CATEGORIAS, categorizar, llave, destinatario } from './categorias.js?v=4';
+import { analizar, fmt, mesesUntil, saludFinanciera, recurrentes, presupuestoSugerido } from './analisis.js?v=4';
 
 // ------------------------------------------------------------------
 // Estado (solo en localStorage de este navegador)
@@ -63,6 +63,15 @@ function incorporar(doc, nombreArchivo) {
 
 async function procesarArchivos(files) {
   const log = $('#log-carga');
+  const respaldo = files.find((f) => /\.json$/i.test(f.name));
+  if (respaldo) {
+    try {
+      const datos = JSON.parse(await respaldo.text());
+      if (!Array.isArray(datos.tx)) throw new Error('no es un respaldo');
+      S = Object.assign(vacio(), datos); guardar(); return ir('resumen');
+    } catch { log.insertAdjacentHTML('afterbegin', `<div class="carga-fila error"><span class="carga-nombre">${esc(respaldo.name)}</span><span>No es un respaldo de esta app.</span></div>`); }
+    files = files.filter((f) => f !== respaldo);
+  }
   for (const file of files) {
     const fila = document.createElement('div');
     fila.className = 'carga-fila';
@@ -220,10 +229,10 @@ function vistaVacia() {
 
 function zonaCarga() {
   return `<label class="drop" id="drop">
-      <input type="file" id="archivos" multiple accept=".pdf,.xlsx,.xls,.csv">
+      <input type="file" id="archivos" multiple accept=".pdf,.xlsx,.xls,.csv,.json">
       <span class="drop-icono">📄</span>
       <b>Arrastra tus cartolas aquí</b> o haz clic para elegirlas
-      <small>Puedes subir varias a la vez: tarjeta + cuenta corriente, varios meses.</small>
+      <small>Puedes subir varias a la vez: tarjeta + cuenta corriente, varios meses. ¿Te mandaron un respaldo (.json)? Arrástralo aquí y verás tus números al tiro.</small>
     </label>
     <div id="log-carga"></div>`;
 }
@@ -331,6 +340,15 @@ function vistaResumen() {
     <table class="mini"><tr><th>Viene de</th><th>Veces</th><th>Al mes</th><th>¿Qué es?</th></tr>
     ${a.fuentesIngreso.slice(0, 10).map((f) => `<tr><td>${esc(f.nombre)}</td><td>${f.veces}</td><td>${fmt(f.mes)}</td><td><select data-etiquetar="${esc(f.llave)}">
       ${[['sueldo', 'Sueldo / remuneración'], ['ingresos', 'Otro ingreso (honorarios, negocio)'], ['devolucion', 'Reembolso (resta gasto)'], ['traspaso', 'Plata mía de otra cuenta']].map(([k, n]) => `<option value="${k}" ${k === f.cat ? 'selected' : ''}>${n}</option>`).join('')}
+    </select></td></tr>`).join('')}</table>
+  </section>` : ''}
+
+  ${a.destinosPropios.length ? `<section class="card">
+    <h3>¿Y la plata que mandas a tus otras cuentas? <small>promedio mensual · transferencias a tu propio nombre</small></h3>
+    <p class="nota">${a.destinosPropios.some((d) => d.cat === 'traspaso') ? '<b>⚠ Hoy no cuentan como gasto:</b> el análisis supone que esa plata quedó ahorrada. ' : ''}Si desde esa cuenta pagas un crédito o gastos del día a día, márcalo para que el gasto y el ahorro sean reales.</p>
+    <table class="mini"><tr><th>Va a</th><th>Veces</th><th>Al mes</th><th>¿Para qué es?</th></tr>
+    ${a.destinosPropios.slice(0, 8).map((f) => `<tr><td>${esc(f.nombre)}</td><td>${f.veces}</td><td>${fmt(f.mes)}</td><td><select data-etiquetar="${esc(f.llave)}">
+      ${[['traspaso', 'Ahorro o inversión (no es gasto)'], ['creditos', 'Paga un crédito (consumo, hipotecario)'], ['otracuenta', 'Gastos que pago desde esa cuenta']].map(([k, n]) => `<option value="${k}" ${k === f.cat ? 'selected' : ''}>${n}</option>`).join('')}
     </select></td></tr>`).join('')}</table>
   </section>` : ''}
 

@@ -1,4 +1,4 @@
-import { CATEGORIAS, GRUPOS_SUSCRIPCION, COMPRAS_EN_APPS, nombreServicio, destinatario, sinTildes, llave } from './categorias.js';
+import { categorizar, CATEGORIAS, GRUPOS_SUSCRIPCION, COMPRAS_EN_APPS, nombreServicio, destinatario, sinTildes, llave } from './categorias.js?v=4';
 
 const esGasto = (t) => t.signo < 0 && !CATEGORIAS[t.cat]?.neutro && !CATEGORIAS[t.cat]?.ingreso;
 const esIngreso = (t) => t.signo > 0 && CATEGORIAS[t.cat]?.ingreso;
@@ -68,8 +68,20 @@ export function analizar(state, periodo = null) {
   }
   const fuentesIngreso = Object.values(porFuente).sort((x, y) => y.mes - x.mes);
 
+  // plata que sale a cuentas propias: sin preguntar se asume ahorro, pero puede pagar un crédito o gastos
+  const porDestino = {};
+  for (const t of tx) {
+    if (t.signo > 0 || t.fuente === 'tc' || !/^TEF|TRASPASO|TRANSF/.test(sinTildes(t.desc))) continue;
+    if (categorizar(t, state.titulares || [], {}) !== 'traspaso') continue;
+    const k = llave(t.desc);
+    const f = (porDestino[k] ||= { llave: k, nombre: destinatario(t.desc) || t.desc, mes: 0, veces: 0, cat: t.cat });
+    f.mes += pm(t);
+    f.veces++;
+  }
+  const destinosPropios = Object.values(porDestino).sort((x, y) => y.mes - x.mes);
+
   return {
-    periodo, ingreso, gasto, fuentesIngreso, ahorro: ingreso - gasto, fijo, variable: gasto - fijo,
+    periodo, ingreso, gasto, fuentesIngreso, destinosPropios, ahorro: ingreso - gasto, fijo, variable: gasto - fijo,
     categorias, fugas, recuperable, provision, eventos,
     serie: Object.values(serie).sort((a, b) => a.periodo.localeCompare(b.periodo)),
     mesesPorFuente: Object.fromEntries(Object.entries(mesesPorFuente).map(([k, v]) => [k, [...v].sort()])),
@@ -298,11 +310,13 @@ export function saludFinanciera(state, a) {
 
   const deuda = (a.categorias.find((c) => c.cat === 'comisiones')?.monto || 0);
   const linea = a.fugas.find((f) => f.id === 'linea');
+  const creditos = (a.categorias.find((c) => c.cat === 'creditos')?.monto || 0);
   const pctDeuda = ing ? deuda / ing : 0;
+  const pctCred = ing ? creditos / ing : 0;
   pilares.push({
-    id: 'deuda', nombre: 'Deuda cara', puntos: clamp(20 - pctDeuda * 100 * 8 - (linea ? 6 : 0)),
-    valor: `${fmt(deuda)}/mes${linea ? ' + línea de crédito' : ''}`,
-    meta: 'Cero intereses: pagar el total de la tarjeta y no usar la línea',
+    id: 'deuda', nombre: 'Deuda', puntos: clamp(20 - pctDeuda * 100 * 8 - (linea ? 6 : 0) - pctCred * 100 * 0.5),
+    valor: `${fmt(deuda)}/mes en intereses${linea ? ' + línea de crédito' : ''}${creditos ? ` + ${fmt(creditos)}/mes en créditos` : ''}`,
+    meta: 'Cero intereses en tarjeta y línea, y cuotas de créditos bajo 10% de lo que entra',
   });
 
   const sinOrden = a.categorias.filter((c) => ['personas', 'mercadopago', 'otros', 'internacional', 'efectivo'].includes(c.cat)).reduce((s, c) => s + c.monto, 0);
