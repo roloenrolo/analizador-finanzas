@@ -1,4 +1,4 @@
-import { categorizar, CATEGORIAS, GRUPOS_SUSCRIPCION, COMPRAS_EN_APPS, nombreServicio, destinatario, sinTildes, llave } from './categorias.js?v=7';
+import { categorizar, CATEGORIAS, GRUPOS_SUSCRIPCION, COMPRAS_EN_APPS, nombreServicio, destinatario, sinTildes, llave } from './categorias.js?v=8';
 
 const esGasto = (t) => t.signo < 0 && !CATEGORIAS[t.cat]?.neutro && !CATEGORIAS[t.cat]?.ingreso;
 const esIngreso = (t) => t.signo > 0 && CATEGORIAS[t.cat]?.ingreso;

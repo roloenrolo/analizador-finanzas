@@ -1,6 +1,6 @@
-import { leerArchivo, NecesitaClave } from './lector.js?v=7';
-import { CATEGORIAS, categorizar, llave, destinatario } from './categorias.js?v=7';
-import { analizar, fmt, mesesUntil, saludFinanciera, recurrentes, presupuestoSugerido } from './analisis.js?v=7';
+import { leerArchivo, NecesitaClave } from './lector.js?v=8';
+import { CATEGORIAS, categorizar, llave, destinatario } from './categorias.js?v=8';
+import { analizar, fmt, mesesUntil, saludFinanciera, recurrentes, presupuestoSugerido } from './analisis.js?v=8';
 
 // ------------------------------------------------------------------
 // Estado (solo en localStorage de este navegador)
@@ -771,7 +771,7 @@ if (codigo && /^[a-z0-9]{16,}$/.test(codigo)) {
         const local = S;
         const mismo = local.remoto?.codigo === codigo;
         S = Object.assign(vacio(), rem, mismo ? {
-          eventos: local.eventos, manual: local.manual, presupuesto: local.presupuesto, settings: local.settings, tag: local.tag,
+          eventos: local.eventos, manual: local.manual, presupuesto: local.presupuesto, settings: local.settings, tag: rem.tag || local.tag,
           overrides: { ...rem.overrides, ...local.overrides }, cuotas: { ...rem.cuotas, ...local.cuotas }, restoCat: { ...rem.restoCat, ...local.restoCat },
         } : {});
         S.remoto = { codigo, actualizado: rem.actualizado };
