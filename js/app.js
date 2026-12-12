@@ -1,6 +1,6 @@
-import { leerArchivo, NecesitaClave } from './lector.js?v=5';
-import { CATEGORIAS, categorizar, llave, destinatario } from './categorias.js?v=5';
-import { analizar, fmt, mesesUntil, saludFinanciera, recurrentes, presupuestoSugerido } from './analisis.js?v=5';
+import { leerArchivo, NecesitaClave } from './lector.js?v=6';
+import { CATEGORIAS, categorizar, llave, destinatario } from './categorias.js?v=6';
+import { analizar, fmt, mesesUntil, saludFinanciera, recurrentes, presupuestoSugerido } from './analisis.js?v=6';
 
 // ------------------------------------------------------------------
 // Estado (solo en localStorage de este navegador)
@@ -758,6 +758,27 @@ document.addEventListener('drop', (e) => {
   $('#drop').classList.remove('sobre');
   procesarArchivos([...e.dataTransfer.files]);
 });
+
+// Link con datos precargados (?d=código): trae los movimientos publicados y conserva lo que la persona editó acá
+const codigo = new URLSearchParams(location.search).get('d');
+if (codigo && /^[a-z0-9]{16,}$/.test(codigo)) {
+  try {
+    const r = await fetch(`datos/${codigo}.json?cb=${Date.now()}`);
+    if (r.ok) {
+      const rem = await r.json();
+      if (S.remoto?.codigo !== codigo || S.remoto?.actualizado !== rem.actualizado) {
+        const local = S;
+        const mismo = local.remoto?.codigo === codigo;
+        S = Object.assign(vacio(), rem, mismo ? {
+          eventos: local.eventos, manual: local.manual, presupuesto: local.presupuesto, settings: local.settings, tag: local.tag,
+          overrides: { ...rem.overrides, ...local.overrides }, cuotas: { ...rem.cuotas, ...local.cuotas },
+        } : {});
+        S.remoto = { codigo, actualizado: rem.actualizado };
+        recategorizar();
+      }
+    }
+  } catch { /* sin conexión: sigue con lo guardado */ }
+}
 
 syncTag();
 guardar();
