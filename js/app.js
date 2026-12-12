@@ -1,6 +1,6 @@
-import { leerArchivo, NecesitaClave } from './lector.js?v=9';
-import { CATEGORIAS, categorizar, llave, destinatario } from './categorias.js?v=9';
-import { analizar, fmt, mesesUntil, saludFinanciera, recurrentes, presupuestoSugerido, planAccion } from './analisis.js?v=9';
+import { leerArchivo, NecesitaClave } from './lector.js?v=10';
+import { CATEGORIAS, categorizar, llave, destinatario } from './categorias.js?v=10';
+import { analizar, fmt, mesesUntil, saludFinanciera, recurrentes, presupuestoSugerido, planAccion } from './analisis.js?v=10';
 
 // ------------------------------------------------------------------
 // Estado (solo en localStorage de este navegador)
@@ -32,8 +32,13 @@ const uid = () => Math.random().toString(36).slice(2, 10);
 // ------------------------------------------------------------------
 // Carga de cartolas
 // ------------------------------------------------------------------
+const RE_AUTO_EMPRESA = /COPEC|SHELL|PETROBRAS|ARAMCO|ENEX|TERPEL|AUTOPISTA|COSTANERA|VESPUCIO|AUTOPASE|\bTAG\b/i;
 function recategorizar() {
-  for (const t of S.tx) if (!t.catManual) t.cat = categorizar(t, S.titulares, S.overrides);
+  for (const t of S.tx) {
+    if (!t.catManual) t.cat = categorizar(t, S.titulares, S.overrides);
+    if (S.settings.empresaPagaAuto && t.signo < 0 && RE_AUTO_EMPRESA.test(t.desc)) { t.excluido = true; t.exclEmpresa = true; }
+    else if (t.exclEmpresa) { t.excluido = false; t.exclEmpresa = false; }
+  }
 }
 
 function incorporar(doc, nombreArchivo) {
@@ -55,7 +60,7 @@ function incorporar(doc, nombreArchivo) {
     });
   });
   S.docs.push({
-    key, tipo, cuenta, periodo, archivo: nombreArchivo, n: doc.tx.length, ocr: !!doc.ocr,
+    key, tipo, cuenta, periodo, archivo: nombreArchivo, propio: true, n: doc.tx.length, ocr: !!doc.ocr,
     cuadra: doc.meta.cuadra, revisar: doc.tx.filter((t) => t.revisar).length,
     facturado: doc.meta.facturado, cupo: doc.meta.cupo, cupoUsado: doc.meta.cupoUsado,
   });
@@ -615,6 +620,11 @@ function vistaManual() {
   const opts = Object.entries(CATEGORIAS).filter(([, x]) => !x.ingreso && !x.neutro).map(([k, x]) => `<option value="${k}">${x.nombre}</option>`).join('');
   return `
   <section class="card">
+    <h3>🏢 Gastos que paga tu empresa</h3>
+    <label class="toggle"><input type="checkbox" data-empresa-auto ${S.settings.empresaPagaAuto ? 'checked' : ''}> La bencina y el TAG los paga mi empresa: no los cuentes como gasto mío</label>
+    <p class="nota">Se aplica también a las cartolas que cargues después (Copec, Shell, Aramco, Enex, Terpel, autopistas y TAG). Los estacionamientos siguen contando.</p>
+  </section>
+  <section class="card">
     <h3>🛣️ Calculadora de TAG</h3>
     <p>El TAG no aparece en la cartola si se paga aparte (boleta de la autopista). Lo estimo con las tarifas oficiales 2026 para autos: cada autopista cobra por pórtico, con tarifa normal (fuera de punta) o punta.</p>
     <div class="tag-grid">
@@ -772,6 +782,7 @@ document.addEventListener('change', (e) => {
     syncTag(); guardar(); return render();
   }
   if (t.dataset.tag) { S.tag[t.dataset.tag] = +t.value; syncTag(); guardar(); return render(); }
+  if (t.dataset.empresaAuto != null) { S.settings.empresaPagaAuto = t.checked; if (t.checked) { S.tag.activo = false; syncTag(); } recategorizar(); guardar(); return render(); }
   if (t.dataset.tagActivo != null) { S.tag.activo = t.checked; syncTag(); guardar(); return render(); }
   if (['f-cat', 'f-periodo', 'f-fuente'].includes(t.id)) { filtro[t.id.slice(2)] = t.value; return render(); }
 });
@@ -806,10 +817,17 @@ if (codigo && /^[a-z0-9]{16,}$/.test(codigo)) {
       if (S.remoto?.codigo !== codigo || S.remoto?.actualizado !== rem.actualizado) {
         const local = S;
         const mismo = local.remoto?.codigo === codigo;
+        // las cartolas que la persona cargó en su navegador mandan sobre las publicadas del mismo mes
+        const propiosDocs = mismo ? local.docs.filter((d) => d.propio) : [];
+        const clavesPropias = new Set(propiosDocs.map((d) => d.key));
+        const propiosTx = local.tx.filter((t) => clavesPropias.has(t.doc));
         S = Object.assign(vacio(), rem, mismo ? {
           eventos: local.eventos, manual: local.manual, presupuesto: local.presupuesto, settings: local.settings, tag: rem.tag || local.tag,
           overrides: { ...rem.overrides, ...local.overrides }, cuotas: { ...rem.cuotas, ...local.cuotas }, restoCat: { ...rem.restoCat, ...local.restoCat },
         } : {});
+        S.tx = [...S.tx.filter((t) => !clavesPropias.has(t.doc)), ...propiosTx];
+        S.docs = [...S.docs.filter((d) => !clavesPropias.has(d.key)), ...propiosDocs];
+        S.settings = { ...vacio().settings, ...(rem.settings || {}), ...(mismo ? local.settings : {}) };
         S.remoto = { codigo, actualizado: rem.actualizado };
         recategorizar();
       }
