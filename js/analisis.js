@@ -1,4 +1,4 @@
-import { categorizar, CATEGORIAS, GRUPOS_SUSCRIPCION, COMPRAS_EN_APPS, nombreServicio, destinatario, sinTildes, llave } from './categorias.js?v=4';
+import { categorizar, CATEGORIAS, GRUPOS_SUSCRIPCION, COMPRAS_EN_APPS, nombreServicio, destinatario, sinTildes, llave } from './categorias.js?v=5';
 
 const esGasto = (t) => t.signo < 0 && !CATEGORIAS[t.cat]?.neutro && !CATEGORIAS[t.cat]?.ingreso;
 const esIngreso = (t) => t.signo > 0 && CATEGORIAS[t.cat]?.ingreso;
@@ -34,6 +34,15 @@ export function analizar(state, periodo = null) {
     gasto += g.monto;
   }
   gasto -= devol;
+  // si se conoce la cuota de un crédito pagado desde otra cuenta, lo que sobra son gastos desde esa cuenta
+  const porLlaveCred = {};
+  for (const t of tx) if (esGasto(t) && t.cat === 'creditos') porLlaveCred[llave(t.desc)] = (porLlaveCred[llave(t.desc)] || 0) + pm(t);
+  for (const [k, mes] of Object.entries(porLlaveCred)) {
+    const cuota = +(state.cuotas || {})[k];
+    if (!cuota || mes <= cuota) continue;
+    porCat.creditos -= mes - cuota;
+    porCat.otracuenta = (porCat.otracuenta || 0) + mes - cuota;
+  }
   if (state.settings?.sueldoManual) ingreso = +state.settings.sueldoManual;
 
   const categorias = Object.entries(porCat)
