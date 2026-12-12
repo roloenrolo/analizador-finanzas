@@ -1,13 +1,13 @@
-import { leerArchivo, NecesitaClave } from './lector.js?v=6';
-import { CATEGORIAS, categorizar, llave, destinatario } from './categorias.js?v=6';
-import { analizar, fmt, mesesUntil, saludFinanciera, recurrentes, presupuestoSugerido } from './analisis.js?v=6';
+import { leerArchivo, NecesitaClave } from './lector.js?v=7';
+import { CATEGORIAS, categorizar, llave, destinatario } from './categorias.js?v=7';
+import { analizar, fmt, mesesUntil, saludFinanciera, recurrentes, presupuestoSugerido } from './analisis.js?v=7';
 
 // ------------------------------------------------------------------
 // Estado (solo en localStorage de este navegador)
 // ------------------------------------------------------------------
 const KEY = 'finanzas-personales.v1';
 const vacio = () => ({
-  version: 1, tx: [], docs: [], overrides: {}, eventos: [], manual: [], titulares: [], presupuesto: {}, cuotas: {},
+  version: 1, tx: [], docs: [], overrides: {}, eventos: [], manual: [], titulares: [], presupuesto: {}, cuotas: {}, restoCat: {},
   tag: { activo: true, ida: 8, vuelta: 0, punta: 50, tramosIda: ['avo_colon_kennedy', 'cn_p80', 'cn_sb'], tramosVuelta: ['cn_ep', 'cn_p83', 'avo_kennedy_sur'] },
   settings: { reduccionDelivery: 50, cancelar: {}, tasaInversion: 4.5, mesesColchon: 1.5, sueldoManual: '' },
 });
@@ -349,7 +349,7 @@ function vistaResumen() {
     <table class="mini"><tr><th>Va a</th><th>Veces</th><th>Al mes</th><th>¿Para qué es?</th></tr>
     ${a.destinosPropios.slice(0, 8).map((f) => `<tr><td>${esc(f.nombre)}</td><td>${f.veces}</td><td>${fmt(f.mes)}</td><td><select data-etiquetar="${esc(f.llave)}">
       ${[['traspaso', 'Ahorro o inversión (no es gasto)'], ['creditos', 'Paga un crédito (consumo, hipotecario)'], ['otracuenta', 'Gastos que pago desde esa cuenta']].map(([k, n]) => `<option value="${k}" ${k === f.cat ? 'selected' : ''}>${n}</option>`).join('')}
-    </select>${f.cat === 'creditos' ? `<label class="cuota-credito">Cuota mensual del crédito <input type="number" min="0" step="1" data-cuota="${esc(f.llave)}" value="${S.cuotas?.[f.llave] || ''}" placeholder="todo es cuota"></label>${S.cuotas?.[f.llave] && f.mes > S.cuotas[f.llave] ? `<small class="muted">${fmt(S.cuotas[f.llave])} es crédito y ${fmt(f.mes - S.cuotas[f.llave])} se cuentan como gastos desde esa cuenta</small>` : ''}` : ''}</td></tr>`).join('')}</table>
+    </select>${f.cat === 'creditos' ? `<label class="cuota-credito">Cuota mensual del crédito <input type="number" min="0" step="1" data-cuota="${esc(f.llave)}" value="${S.cuotas?.[f.llave] || ''}" placeholder="todo es cuota"></label>${S.cuotas?.[f.llave] && f.mes > S.cuotas[f.llave] ? `<label class="cuota-credito">El resto (${fmt(f.mes - S.cuotas[f.llave])}) se va en <select data-resto="${esc(f.llave)}">${Object.entries(CATEGORIAS).filter(([k, c]) => !c.ingreso && !c.neutro && k !== 'devolucion' && k !== 'creditos').map(([k, c]) => `<option value="${k}" ${k === (S.restoCat?.[f.llave] || 'otracuenta') ? 'selected' : ''}>${c.icono} ${esc(c.nombre)}</option>`).join('')}</select></label>` : ''}` : ''}</td></tr>`).join('')}</table>
   </section>` : ''}
 
   <section class="card"><h3>¿Hacia dónde fluye la plata? <small>promedio mensual · pasa el mouse por cada flujo</small></h3>${graficoFlujo(a)}</section>
@@ -723,6 +723,7 @@ document.addEventListener('change', (e) => {
     recategorizar(); guardar(); return render();
   }
   if (t.dataset.etiquetar) { if (!t.value) return; S.overrides[t.dataset.etiquetar] = t.value; recategorizar(); guardar(); return render(); }
+  if (t.dataset.resto) { S.restoCat = { ...S.restoCat, [t.dataset.resto]: t.value }; guardar(); return render(); }
   if (t.dataset.cuota) { S.cuotas = { ...S.cuotas }; if (!+t.value) delete S.cuotas[t.dataset.cuota]; else S.cuotas[t.dataset.cuota] = Math.abs(+t.value); guardar(); return render(); }
   if (t.dataset.ppto) { S.presupuesto = { ...S.presupuesto }; if (t.value === '') delete S.presupuesto[t.dataset.ppto]; else S.presupuesto[t.dataset.ppto] = Math.max(0, +t.value); guardar(); return render(); }
   if (t.dataset.excluir) { const tx = S.tx.find((x) => x.id === t.dataset.excluir); tx.excluido = t.checked; guardar(); return render(); }
@@ -771,7 +772,7 @@ if (codigo && /^[a-z0-9]{16,}$/.test(codigo)) {
         const mismo = local.remoto?.codigo === codigo;
         S = Object.assign(vacio(), rem, mismo ? {
           eventos: local.eventos, manual: local.manual, presupuesto: local.presupuesto, settings: local.settings, tag: local.tag,
-          overrides: { ...rem.overrides, ...local.overrides }, cuotas: { ...rem.cuotas, ...local.cuotas },
+          overrides: { ...rem.overrides, ...local.overrides }, cuotas: { ...rem.cuotas, ...local.cuotas }, restoCat: { ...rem.restoCat, ...local.restoCat },
         } : {});
         S.remoto = { codigo, actualizado: rem.actualizado };
         recategorizar();

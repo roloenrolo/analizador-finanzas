@@ -1,4 +1,4 @@
-import { categorizar, CATEGORIAS, GRUPOS_SUSCRIPCION, COMPRAS_EN_APPS, nombreServicio, destinatario, sinTildes, llave } from './categorias.js?v=6';
+import { categorizar, CATEGORIAS, GRUPOS_SUSCRIPCION, COMPRAS_EN_APPS, nombreServicio, destinatario, sinTildes, llave } from './categorias.js?v=7';
 
 const esGasto = (t) => t.signo < 0 && !CATEGORIAS[t.cat]?.neutro && !CATEGORIAS[t.cat]?.ingreso;
 const esIngreso = (t) => t.signo > 0 && CATEGORIAS[t.cat]?.ingreso;
@@ -41,7 +41,8 @@ export function analizar(state, periodo = null) {
     const cuota = +(state.cuotas || {})[k];
     if (!cuota || mes <= cuota) continue;
     porCat.creditos -= mes - cuota;
-    porCat.otracuenta = (porCat.otracuenta || 0) + mes - cuota;
+    const resto = (state.restoCat || {})[k] || 'otracuenta';
+    porCat[resto] = (porCat[resto] || 0) + mes - cuota;
   }
   if (state.settings?.sueldoManual) ingreso = +state.settings.sueldoManual;
 

@@ -1,6 +1,6 @@
 // Lee archivos en el navegador: PDF con texto, PDF escaneado (OCR) y planillas.
 // Las librerías se bajan del CDN; los archivos del usuario nunca se envían a ningún lado.
-import { detectarTipo, parseTarjeta, parseCuenta, parseTabla } from './parsers.js?v=6';
+import { detectarTipo, parseTarjeta, parseCuenta, parseTabla } from './parsers.js?v=7';
 
 const PDFJS = 'https://cdn.jsdelivr.net/npm/pdfjs-dist@4.10.38/build/pdf.min.mjs';
 const PDFJS_WORKER = 'https://cdn.jsdelivr.net/npm/pdfjs-dist@4.10.38/build/pdf.worker.min.mjs';
